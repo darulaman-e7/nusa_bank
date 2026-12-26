@@ -13,7 +13,7 @@
     <!-- FontAwesome 6 -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <!-- NusaBank Custom Styles -->
-    <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="assets/style.css?v=20261226b">
 </head>
 <body>
 
@@ -23,7 +23,7 @@
     <div class="toast-container-nb" id="toastContainer"></div>
 
     <!-- =================================================================
-         VIEW 1: HALAMAN LOGIN (Sesuai Flowchart: Validasi Akun di Tabel users)
+         VIEW 1: HALAMAN LOGIN
     ================================================================== -->
     <section id="loginView" class="login-wrapper">
         <div class="login-brand-panel">
@@ -41,38 +41,53 @@
                     Sistem Perbankan &amp;<br>Transaksi Keuangan Terintegrasi
                 </h1>
                 <p class="opacity-75 mb-4" style="max-width:480px;">
-                    Implementasi Proyek Akhir Mata Kuliah <strong>Basis Data</strong> — Universitas Ubudiyah Indonesia (Kelompok 4). Dilengkapi autentikasi berbasis role (RBAC), integritas referensial 3NF, transaksi atomik ACID, Views, Stored Procedure, dan Trigger.
+                    Platform operasional terpadu <strong>NusaBank</strong> untuk pengelolaan nasabah, layanan teller, manajemen cabang, dan pelaporan keuangan secara cepat, aman, dan akurat.
                 </p>
                 <div class="login-stat-grid">
                     <div class="login-stat-card">
-                        <div class="stat-num">11</div>
-                        <div class="stat-label">Tabel Inti (3NF) &amp; 14 FK</div>
+                        <div class="stat-num">24/7</div>
+                        <div class="stat-label">Akses Operasional Terpadu</div>
                     </div>
                     <div class="login-stat-card">
-                        <div class="stat-num">3 SP</div>
-                        <div class="stat-label">Transaksi Atomik ACID</div>
+                        <div class="stat-num">Multi</div>
+                        <div class="stat-label">Cabang Terintegrasi</div>
                     </div>
                     <div class="login-stat-card">
-                        <div class="stat-num">4 Role</div>
-                        <div class="stat-label">Admin · CS · Teller · Manager</div>
+                        <div class="stat-num">Aman</div>
+                        <div class="stat-label">Kontrol Akses Berjenjang</div>
                     </div>
                 </div>
             </div>
 
             <div class="small opacity-75 pt-4 border-top border-white border-opacity-10">
-                <i class="fa-solid fa-database me-1 text-warning"></i>
-                Skema database: <span class="font-mono text-white">nusabank_db</span> (InnoDB, utf8mb4_unicode_ci)
+                <i class="fa-solid fa-lock me-1 text-warning"></i>
+                Koneksi terenkripsi &middot; NusaBank Internal Banking Portal
             </div>
         </div>
 
         <div class="login-form-panel">
             <div class="login-card">
-                <div class="mb-4">
-                    <span class="badge bg-primary-subtle text-primary fw-semibold mb-2">
-                        <i class="fa-solid fa-shield-halved me-1"></i> Autentikasi Tabel users
+                <div class="mb-4" id="authHeader">
+                    <span class="badge bg-primary-subtle text-primary fw-semibold mb-2" id="authBadge">
+                        <i class="fa-solid fa-shield-halved me-1"></i> Portal Internal NusaBank
                     </span>
-                    <h2 class="fw-bold mb-1">Masuk ke NusaBank</h2>
-                    <p class="text-muted small mb-0">Masukkan email dan password terdaftar untuk memverifikasi role Anda.</p>
+                    <h2 class="fw-bold mb-1" id="authTitle">Masuk ke NusaBank</h2>
+                    <p class="text-muted small mb-0" id="authSubtitle">Masukkan email dan password Anda untuk mengakses sistem.</p>
+                </div>
+
+                <!-- Penanda Akses Terbatas (hanya tampil pada link samaran #gate-ops-9f4k) -->
+                <div id="gateNotice" class="gate-notice d-none" role="note">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                    <div>
+                        <div class="gate-notice-title">AKSES TERBATAS</div>
+                        <div class="gate-notice-desc">Portal ini khusus untuk <strong>Admin</strong>, <strong>Customer Service</strong>, dan <strong>Manager</strong>.</div>
+                    </div>
+                </div>
+
+                <!-- Switcher Masuk / Daftar Akun (disembunyikan pada portal akses khusus) -->
+                <div class="auth-tabs mb-3" id="authTabs">
+                    <button type="button" class="auth-tab-btn active" id="tabBtnLogin">Masuk</button>
+                    <button type="button" class="auth-tab-btn" id="tabBtnRegister">Daftar Akun</button>
                 </div>
 
                 <div id="loginError" class="alert alert-danger small d-flex align-items-start gap-2 d-none" role="alert">
@@ -80,12 +95,18 @@
                     <span id="loginErrorText"></span>
                 </div>
 
+                <div id="registerSuccess" class="alert alert-success small d-flex align-items-start gap-2 d-none" role="alert">
+                    <i class="fa-solid fa-circle-check mt-1"></i>
+                    <span id="registerSuccessText"></span>
+                </div>
+
+                <!-- Form Login -->
                 <form id="loginForm" novalidate>
                     <div class="mb-3">
                         <label for="loginEmail" class="form-label small fw-semibold">Email</label>
                         <div class="input-group">
                             <span class="input-group-text bg-light"><i class="fa-regular fa-envelope text-muted"></i></span>
-                            <input type="email" id="loginEmail" class="form-control" placeholder="admin@nusabank.id" required autocomplete="username">
+                            <input type="email" id="loginEmail" class="form-control" placeholder="nama@nusabank.id" required autocomplete="username">
                         </div>
                     </div>
                     <div class="mb-3">
@@ -98,18 +119,50 @@
                             </button>
                         </div>
                     </div>
-                    <button type="submit" class="btn btn-navy w-100 py-2 fw-semibold">
-                        <i class="fa-solid fa-right-to-bracket me-1"></i> Validasi &amp; Masuk
+                    <button type="submit" class="btn btn-navy w-100 py-2 fw-semibold" id="btnLoginSubmit">
+                        <i class="fa-solid fa-right-to-bracket me-1"></i> Masuk
                     </button>
                 </form>
 
-                <hr class="my-4">
-
-                <div>
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="small fw-semibold text-muted">Pilih Akun Demo Cepat (Password: <code class="text-dark">password</code>)</span>
+                <!-- Form Daftar Akun Pengguna (non-privileged) -->
+                <form id="registerForm" class="d-none" novalidate>
+                    <div class="mb-2">
+                        <label for="regNama" class="form-label small fw-semibold">Nama Lengkap</label>
+                        <input type="text" id="regNama" class="form-control" placeholder="Nama lengkap Anda" required autocomplete="name">
                     </div>
-                    <div class="demo-chip-grid" id="demoChipContainer"></div>
+                    <div class="mb-2">
+                        <label for="regEmail" class="form-label small fw-semibold">Email</label>
+                        <input type="email" id="regEmail" class="form-control" placeholder="nama@nusabank.id" required autocomplete="email">
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label for="regRole" class="form-label small fw-semibold">Jabatan / Role</label>
+                            <select id="regRole" class="form-select" required>
+                                <option value="teller">Teller</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label for="regCabang" class="form-label small fw-semibold">Cabang</label>
+                            <select id="regCabang" class="form-select"></select>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label for="regPassword" class="form-label small fw-semibold">Password</label>
+                            <input type="password" id="regPassword" class="form-control" placeholder="Min. 6 karakter" minlength="6" required autocomplete="new-password">
+                        </div>
+                        <div class="col-6">
+                            <label for="regPasswordConfirm" class="form-label small fw-semibold">Konfirmasi</label>
+                            <input type="password" id="regPasswordConfirm" class="form-control" placeholder="Ulangi password" minlength="6" required autocomplete="new-password">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-navy w-100 py-2 fw-semibold">
+                        <i class="fa-solid fa-user-plus me-1"></i> Daftar Akun
+                    </button>
+                </form>
+
+                <div class="text-center mt-4 pt-3 border-top small text-muted" id="authFooterNote">
+                    &copy; 2026 NusaBank. Hak cipta dilindungi.
                 </div>
             </div>
         </div>
@@ -125,13 +178,13 @@
         <!-- Sidebar -->
         <aside class="sidebar" id="sidebar">
             <div class="sidebar-header">
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2 sidebar-brand-wrap">
                     <div class="brand-mark brand-mark-sm">
                         <i class="fa-solid fa-building-columns"></i>
                     </div>
-                    <div>
+                    <div class="sidebar-brand-text">
                         <div class="fw-bold fs-6 text-white lh-1">NusaBank</div>
-                        <small class="text-white-50" style="font-size:0.7rem;">nusabank_db · 3NF</small>
+                        <small class="text-white-50" style="font-size:0.7rem;">Core Banking System</small>
                     </div>
                 </div>
             </div>
@@ -139,11 +192,13 @@
             <nav class="sidebar-nav" id="sidebarNav"></nav>
 
             <div class="sidebar-footer">
-                <div class="mb-2" id="sidebarRoleBadge"></div>
-                <div class="fw-semibold text-white small text-truncate" id="sidebarUserName">-</div>
-                <div class="text-white-50 font-mono text-truncate mb-3" style="font-size:0.72rem;" id="sidebarUserEmail">-</div>
-                <button type="button" class="btn btn-outline-light btn-sm w-100" id="btnLogoutSidebar">
-                    <i class="fa-solid fa-right-from-bracket me-1"></i> Logout
+                <div class="sidebar-user-meta">
+                    <div class="mb-2" id="sidebarRoleBadge"></div>
+                    <div class="fw-semibold text-white small text-truncate" id="sidebarUserName">-</div>
+                    <div class="text-white-50 font-mono text-truncate mb-3" style="font-size:0.72rem;" id="sidebarUserEmail">-</div>
+                </div>
+                <button type="button" class="btn btn-outline-light btn-sm w-100 sidebar-logout-btn" id="btnLogoutSidebar" title="Logout">
+                    <i class="fa-solid fa-right-from-bracket"></i><span class="ms-1 sidebar-logout-text">Logout</span>
                 </button>
             </div>
         </aside>
@@ -152,7 +207,7 @@
         <div class="main-area">
             <header class="topbar">
                 <div class="d-flex align-items-center gap-3 min-w-0">
-                    <button type="button" class="btn btn-outline-secondary btn-sm d-lg-none" id="btnMobileMenu" aria-label="Buka menu">
+                    <button type="button" class="btn btn-outline-secondary btn-sm sidebar-toggle-btn" id="btnSidebarToggle" aria-label="Toggle sidebar" title="Tutup / Buka sidebar">
                         <i class="fa-solid fa-bars"></i>
                     </button>
                     <div class="min-w-0">
@@ -167,12 +222,6 @@
                         <span class="text-muted" style="font-size:0.7rem;" id="liveClock">-</span>
                     </div>
                     <div class="d-none d-sm-block" id="topbarRoleBadge"></div>
-                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-none d-xl-inline-flex align-items-center gap-1" title="Data tersimpan di browser (localStorage) mengikuti skema 01_nusabank_schema_dan_data.sql">
-                        <i class="fa-solid fa-flask"></i> Mode Demo Lokal
-                    </span>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" id="btnResetDemo" title="Reset Data ke Seed SQL Awal">
-                        <i class="fa-solid fa-rotate-left"></i>
-                    </button>
                     <button type="button" class="btn btn-outline-danger btn-sm" id="btnLogoutTop" title="Logout">
                         <i class="fa-solid fa-right-from-bracket me-1 d-none d-md-inline"></i><span class="d-none d-md-inline">Logout</span>
                     </button>
@@ -250,7 +299,7 @@
     </div>
 
     <!-- =================================================================
-         MODAL: KONFIRMASI LOGOUT? (Sesuai Flowchart)
+         MODAL: KONFIRMASI LOGOUT
     ================================================================== -->
     <div class="modal fade" id="logoutModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-sm">
@@ -259,12 +308,12 @@
                     <div class="rounded-circle bg-dark-subtle text-dark d-inline-flex align-items-center justify-content-center mb-3" style="width:54px;height:54px;font-size:1.35rem;">
                         <i class="fa-solid fa-right-from-bracket"></i>
                     </div>
-                    <h6 class="fw-bold mb-1">Logout?</h6>
+                    <h6 class="fw-bold mb-1">Konfirmasi Keluar</h6>
                     <p class="small text-muted mb-3">
-                        Pilih <strong>Tidak</strong> untuk kembali ke menu role Anda, atau <strong>Ya</strong> untuk mengakhiri sesi (<em>Selesai</em>).
+                        Apakah Anda yakin ingin keluar dari sesi NusaBank?
                     </p>
                     <div class="d-flex gap-2 justify-content-center">
-                        <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Tidak</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Batal</button>
                         <button type="button" class="btn btn-navy btn-sm px-3" id="confirmLogoutBtn">Ya, Keluar</button>
                     </div>
                 </div>
@@ -274,9 +323,9 @@
 
     <!-- Bootstrap 5 JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <!-- NusaBank Seed & Simulated DBMS Layer -->
-    <script src="assets/data.js"></script>
-    <!-- NusaBank Controller -->
-    <script src="assets/app.js"></script>
+    <!-- NusaBank Data Layer -->
+    <script src="assets/data.js?v=20261226b"></script>
+    <!-- NusaBank Application Controller -->
+    <script src="assets/app.js?v=20261226b"></script>
 </body>
 </html>

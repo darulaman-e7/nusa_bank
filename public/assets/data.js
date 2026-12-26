@@ -7,97 +7,23 @@
 (function (global) {
     'use strict';
 
-    const STORAGE_KEY = 'nusabank_db_v1';
+    const STORAGE_KEY = 'nusabank_db_v2';
 
     const DEFAULT_SEED = {
-        cabang: [
-            { id_cabang: 1, kode_cabang: 'NB-BNA01', nama_cabang: 'NusaBank KC Banda Aceh', alamat: 'Jl. Teuku Umar No. 45, Setui', kota: 'Banda Aceh', telepon: '0651-41200', status: 'aktif' },
-            { id_cabang: 2, kode_cabang: 'NB-MDN01', nama_cabang: 'NusaBank KC Medan Ringroad', alamat: 'Jl. Gagak Hitam No. 118, Medan Sunggal', kota: 'Medan', telepon: '061-8456700', status: 'aktif' },
-            { id_cabang: 3, kode_cabang: 'NB-JKT01', nama_cabang: 'NusaBank KC Jakarta Sudirman', alamat: 'Jl. Jend. Sudirman Kav. 52', kota: 'Jakarta Selatan', telepon: '021-5152000', status: 'aktif' },
-        ],
-        pegawai: [
-            { id_pegawai: 1, id_cabang: 1, nip: 'NIP-2023001', nama_lengkap: 'Rizky Pratama', jabatan: 'admin', email: 'rizky.admin@nusabank.id', telepon: '081260001001', status: 'aktif' },
-            { id_pegawai: 2, id_cabang: 1, nip: 'NIP-2023002', nama_lengkap: 'Ika Rahmawati', jabatan: 'manager', email: 'ika.manager@nusabank.id', telepon: '081260001002', status: 'aktif' },
-            { id_pegawai: 3, id_cabang: 1, nip: 'NIP-2024003', nama_lengkap: 'Farhan Maulana', jabatan: 'teller', email: 'farhan.teller@nusabank.id', telepon: '081260001003', status: 'aktif' },
-            { id_pegawai: 4, id_cabang: 2, nip: 'NIP-2024004', nama_lengkap: 'Alip Hidayat', jabatan: 'customer_service', email: 'alip.cs@nusabank.id', telepon: '081260001004', status: 'aktif' },
-            { id_pegawai: 5, id_cabang: 2, nip: 'NIP-2024005', nama_lengkap: 'Naila Putri', jabatan: 'teller', email: 'naila.teller@nusabank.id', telepon: '081260001005', status: 'aktif' },
-            { id_pegawai: 6, id_cabang: 3, nip: 'NIP-2025006', nama_lengkap: 'Bima Santoso', jabatan: 'manager', email: 'bima.manager@nusabank.id', telepon: '081260001006', status: 'aktif' },
-        ],
+        cabang: [],
+        pegawai: [],
         users: [
-            // Password demo semua akun default: "password" (simulasi bcrypt di sisi backend)
-            { id_user: 1, id_pegawai: 1, nama: 'Rizky Pratama', email: 'admin@nusabank.id', password: 'password', role: 'admin', is_active: 1 },
-            { id_user: 2, id_pegawai: 2, nama: 'Ika Rahmawati', email: 'ika@nusabank.id', password: 'password', role: 'manager', is_active: 1 },
-            { id_user: 3, id_pegawai: 3, nama: 'Farhan Maulana', email: 'farhan@nusabank.id', password: 'password', role: 'teller', is_active: 1 },
-            { id_user: 4, id_pegawai: 4, nama: 'Alip Hidayat', email: 'alip@nusabank.id', password: 'password', role: 'cs', is_active: 1 },
-            { id_user: 5, id_pegawai: 5, nama: 'Naila Putri', email: 'naila@nusabank.id', password: 'password', role: 'teller', is_active: 1 },
+            // Akun administrator utama untuk akses portal terbatas (admin, cs, manager via index.html#gate-ops-9f4k)
+            { id_user: 1, id_pegawai: null, nama: 'Administrator', email: 'admin@nusabank.id', password: 'password', role: 'admin', is_active: 1 },
         ],
-        nasabah: [
-            { id_nasabah: 1, nik: '1171011205980001', nama_lengkap: 'Ahmad Fauzi', tanggal_lahir: '1998-05-12', jenis_kelamin: 'L', alamat: 'Jl. Nyak Arief No. 12, Banda Aceh', no_hp: '085260110001', email: 'ahmad.fauzi@email.com', pekerjaan: 'Software Engineer', status: 'aktif' },
-            { id_nasabah: 2, nik: '1171022408990002', nama_lengkap: 'Siti Aminah', tanggal_lahir: '1999-08-24', jenis_kelamin: 'P', alamat: 'Jl. Sultan Iskandar Muda No. 8', no_hp: '085260110002', email: 'siti.aminah@email.com', pekerjaan: 'Dokter Umum', status: 'aktif' },
-            { id_nasabah: 3, nik: '1271010303950003', nama_lengkap: 'Dedi Kurniawan', tanggal_lahir: '1995-03-03', jenis_kelamin: 'L', alamat: 'Jl. Setiabudi No. 77, Medan', no_hp: '085260110003', email: 'dedi.k@email.com', pekerjaan: 'Wiraswasta', status: 'aktif' },
-            { id_nasabah: 4, nik: '1271041911000004', nama_lengkap: 'Cut Nadia', tanggal_lahir: '2000-11-19', jenis_kelamin: 'P', alamat: 'Jl. Dr. Mansyur No. 31, Medan', no_hp: '085260110004', email: 'cut.nadia@email.com', pekerjaan: 'Akuntan', status: 'aktif' },
-            { id_nasabah: 5, nik: '3174011507920005', nama_lengkap: 'Hendra Wijaya', tanggal_lahir: '1992-07-15', jenis_kelamin: 'L', alamat: 'Jl. Kemang Raya No. 20, Jakarta', no_hp: '085260110005', email: 'hendra.w@email.com', pekerjaan: 'Manajer Proyek', status: 'aktif' },
-            { id_nasabah: 6, nik: '1171052801020006', nama_lengkap: 'Rania Azzahra', tanggal_lahir: '2002-01-28', jenis_kelamin: 'P', alamat: 'Jl. Tgk. Daud Beureueh, Banda Aceh', no_hp: '085260110006', email: 'rania.a@email.com', pekerjaan: 'Mahasiswa', status: 'aktif' },
-        ],
-        jenis_rekening: [
-            { id_jenis_rekening: 1, kode_jenis: 'TAB-REG', nama_jenis: 'Nusa Tabungan Reguler', setoran_awal_min: 100000, saldo_min: 50000, bunga_tahunan: 1.50, biaya_admin_bulanan: 12000, limit_transfer_harian: 50000000, deskripsi: 'Tabungan harian untuk kebutuhan pribadi dengan kartu debit.' },
-            { id_jenis_rekening: 2, kode_jenis: 'TAB-BIS', nama_jenis: 'Nusa Tabungan Bisnis', setoran_awal_min: 1000000, saldo_min: 500000, bunga_tahunan: 2.25, biaya_admin_bulanan: 25000, limit_transfer_harian: 250000000, deskripsi: 'Tabungan operasional usaha dengan limit transfer tinggi.' },
-            { id_jenis_rekening: 3, kode_jenis: 'TAB-PEL', nama_jenis: 'Nusa Tabungan Pelajar', setoran_awal_min: 25000, saldo_min: 10000, bunga_tahunan: 1.00, biaya_admin_bulanan: 0, limit_transfer_harian: 10000000, deskripsi: 'Tabungan bebas biaya admin untuk pelajar dan mahasiswa.' },
-            { id_jenis_rekening: 4, kode_jenis: 'GIR-KOP', nama_jenis: 'Nusa Giro Korporasi', setoran_awal_min: 5000000, saldo_min: 1000000, bunga_tahunan: 0.75, biaya_admin_bulanan: 50000, limit_transfer_harian: 500000000, deskripsi: 'Rekening giro untuk perusahaan dan transaksi volume besar.' },
-        ],
-        rekening: [
-            { id_rekening: 1, id_nasabah: 1, id_jenis_rekening: 1, id_cabang: 1, no_rekening: '1001000001', saldo: 12493500, tanggal_buka: '2025-01-10', status: 'aktif' },
-            { id_rekening: 2, id_nasabah: 2, id_jenis_rekening: 1, id_cabang: 1, no_rekening: '1001000002', saldo: 9200000, tanggal_buka: '2025-02-14', status: 'aktif' },
-            { id_rekening: 3, id_nasabah: 3, id_jenis_rekening: 2, id_cabang: 2, no_rekening: '1002000003', saldo: 45000000, tanggal_buka: '2025-03-05', status: 'aktif' },
-            { id_rekening: 4, id_nasabah: 4, id_jenis_rekening: 1, id_cabang: 2, no_rekening: '1002000004', saldo: 6500000, tanggal_buka: '2025-04-20', status: 'aktif' },
-            { id_rekening: 5, id_nasabah: 5, id_jenis_rekening: 4, id_cabang: 3, no_rekening: '1003000005', saldo: 120000000, tanggal_buka: '2025-05-11', status: 'aktif' },
-            { id_rekening: 6, id_nasabah: 6, id_jenis_rekening: 3, id_cabang: 1, no_rekening: '1001000006', saldo: 1850000, tanggal_buka: '2025-08-01', status: 'aktif' },
-        ],
-        kartu: [
-            { id_kartu: 1, id_rekening: 1, nomor_kartu: '5400111122220001', jenis_kartu: 'debit', nama_pada_kartu: 'AHMAD FAUZI', tgl_kadaluarsa: '2029-01-31', limit_harian: 15000000, status: 'aktif' },
-            { id_kartu: 2, id_rekening: 2, nomor_kartu: '5400111122220002', jenis_kartu: 'debit', nama_pada_kartu: 'SITI AMINAH', tgl_kadaluarsa: '2029-02-28', limit_harian: 15000000, status: 'aktif' },
-            { id_kartu: 3, id_rekening: 3, nomor_kartu: '5400111122220003', jenis_kartu: 'debit', nama_pada_kartu: 'DEDI KURNIAWAN', tgl_kadaluarsa: '2029-03-31', limit_harian: 50000000, status: 'aktif' },
-            { id_kartu: 4, id_rekening: 3, nomor_kartu: '4100999988880003', jenis_kartu: 'kredit', nama_pada_kartu: 'DEDI KURNIAWAN', tgl_kadaluarsa: '2028-12-31', limit_harian: 30000000, status: 'aktif' },
-            { id_kartu: 5, id_rekening: 4, nomor_kartu: '5400111122220004', jenis_kartu: 'debit', nama_pada_kartu: 'CUT NADIA', tgl_kadaluarsa: '2029-04-30', limit_harian: 15000000, status: 'aktif' },
-            { id_kartu: 6, id_rekening: 5, nomor_kartu: '5400111122220005', jenis_kartu: 'debit', nama_pada_kartu: 'HENDRA WIJAYA', tgl_kadaluarsa: '2029-05-31', limit_harian: 100000000, status: 'aktif' },
-            { id_kartu: 7, id_rekening: 6, nomor_kartu: '5400111122220006', jenis_kartu: 'debit', nama_pada_kartu: 'RANIA AZZAHRA', tgl_kadaluarsa: '2030-08-31', limit_harian: 5000000, status: 'aktif' },
-        ],
-        biaya: [
-            { id_biaya: 1, kode_biaya: 'BY-ADM-REG', nama_biaya: 'Biaya Admin Tabungan Reguler', jenis_biaya: 'admin_bulanan', nominal: 12000, persentase: 0, keterangan: 'Potongan rutin bulanan tabungan reguler', status: 'aktif' },
-            { id_biaya: 2, kode_biaya: 'BY-ADM-BIS', nama_biaya: 'Biaya Admin Tabungan Bisnis', jenis_biaya: 'admin_bulanan', nominal: 25000, persentase: 0, keterangan: 'Potongan rutin bulanan tabungan bisnis', status: 'aktif' },
-            { id_biaya: 3, kode_biaya: 'BY-TRF-ANT', nama_biaya: 'Biaya Transfer Antar Bank', jenis_biaya: 'transfer_antar_bank', nominal: 6500, persentase: 0, keterangan: 'Tarif BI-Fast / Online transfer ke bank lain', status: 'aktif' },
-            { id_biaya: 4, kode_biaya: 'BY-TRF-SES', nama_biaya: 'Biaya Transfer Sesama Bank', jenis_biaya: 'lainnya', nominal: 0, persentase: 0, keterangan: 'Gratis transfer antar rekening NusaBank', status: 'aktif' },
-            { id_biaya: 5, kode_biaya: 'BY-TRK-ATM', nama_biaya: 'Biaya Tarik Tunai ATM Bersama', jenis_biaya: 'tarik_tunai', nominal: 7500, persentase: 0, keterangan: 'Tarik tunai melalui jaringan ATM lain', status: 'aktif' },
-            { id_biaya: 6, kode_biaya: 'BY-KRT-GNT', nama_biaya: 'Biaya Ganti Kartu Rusak/Hilang', jenis_biaya: 'kartu', nominal: 25000, persentase: 0, keterangan: 'Penerbitan ulang kartu debit/kredit', status: 'aktif' },
-        ],
-        transaksi: [
-            { id_transaksi: 1, id_rekening: 1, id_pegawai: 3, id_biaya: null, kode_transaksi: 'TRX-20261201-0001', jenis_transaksi: 'setor', nominal: 15000000, nominal_biaya: 0, keterangan: 'Setoran awal gaji Desember', status: 'berhasil', tanggal_transaksi: '2026-12-01 09:15:00' },
-            { id_transaksi: 2, id_rekening: 1, id_pegawai: null, id_biaya: 4, kode_transaksi: 'TRX-20261205-0002', jenis_transaksi: 'transfer_keluar', nominal: 1000000, nominal_biaya: 0, keterangan: 'Transfer ke Siti Aminah', status: 'berhasil', tanggal_transaksi: '2026-12-05 14:20:00' },
-            { id_transaksi: 3, id_rekening: 2, id_pegawai: 3, id_biaya: null, kode_transaksi: 'TRX-20261202-0003', jenis_transaksi: 'setor', nominal: 8200000, nominal_biaya: 0, keterangan: 'Setoran tunai di KC Banda Aceh', status: 'berhasil', tanggal_transaksi: '2026-12-02 10:30:00' },
-            { id_transaksi: 4, id_rekening: 2, id_pegawai: null, id_biaya: null, kode_transaksi: 'TRX-20261205-0004', jenis_transaksi: 'transfer_masuk', nominal: 1000000, nominal_biaya: 0, keterangan: 'Transfer dari Ahmad Fauzi', status: 'berhasil', tanggal_transaksi: '2026-12-05 14:20:00' },
-            { id_transaksi: 5, id_rekening: 1, id_pegawai: null, id_biaya: 3, kode_transaksi: 'TRX-20261210-0005', jenis_transaksi: 'transfer_keluar', nominal: 1500000, nominal_biaya: 6500, keterangan: 'Transfer ke BCA - Pembayaran vendor', status: 'berhasil', tanggal_transaksi: '2026-12-10 16:45:00' },
-            { id_transaksi: 6, id_rekening: 3, id_pegawai: 5, id_biaya: null, kode_transaksi: 'TRX-20261203-0006', jenis_transaksi: 'setor', nominal: 50000000, nominal_biaya: 0, keterangan: 'Setoran modal usaha', status: 'berhasil', tanggal_transaksi: '2026-12-03 11:00:00' },
-            { id_transaksi: 7, id_rekening: 3, id_pegawai: 5, id_biaya: null, kode_transaksi: 'TRX-20261212-0007', jenis_transaksi: 'tarik', nominal: 5000000, nominal_biaya: 0, keterangan: 'Penarikan tunai operasional', status: 'berhasil', tanggal_transaksi: '2026-12-12 13:10:00' },
-            { id_transaksi: 8, id_rekening: 4, id_pegawai: 5, id_biaya: null, kode_transaksi: 'TRX-20261204-0008', jenis_transaksi: 'setor', nominal: 6500000, nominal_biaya: 0, keterangan: 'Setoran tunai tabungan', status: 'berhasil', tanggal_transaksi: '2026-12-04 09:45:00' },
-            { id_transaksi: 9, id_rekening: 5, id_pegawai: 6, id_biaya: null, kode_transaksi: 'TRX-20261206-0009', jenis_transaksi: 'setor', nominal: 120000000, nominal_biaya: 0, keterangan: 'Setoran giro proyek Q4', status: 'berhasil', tanggal_transaksi: '2026-12-06 10:00:00' },
-            { id_transaksi: 10, id_rekening: 6, id_pegawai: 3, id_biaya: null, kode_transaksi: 'TRX-20261208-0010', jenis_transaksi: 'setor', nominal: 1850000, nominal_biaya: 0, keterangan: 'Setoran uang saku bulanan', status: 'berhasil', tanggal_transaksi: '2026-12-08 15:05:00' },
-        ],
-        transfer: [
-            { id_transfer: 1, id_transaksi_keluar: 2, id_transaksi_masuk: 4, id_rekening_asal: 1, no_rekening_tujuan: '1001000002', bank_tujuan: 'NusaBank', nama_penerima: 'Siti Aminah', nominal: 1000000, biaya_admin: 0, jenis_transfer: 'sesama_bank', berita: 'Patungan acara kampus', status: 'berhasil', tanggal_transfer: '2026-12-05 14:20:00' },
-            { id_transfer: 2, id_transaksi_keluar: 5, id_transaksi_masuk: null, id_rekening_asal: 1, no_rekening_tujuan: '8820123456', bank_tujuan: 'BCA', nama_penerima: 'CV Karya Jaya', nominal: 1500000, biaya_admin: 6500, jenis_transfer: 'antar_bank', berita: 'Invoice #INV-2026-12', status: 'berhasil', tanggal_transfer: '2026-12-10 16:45:00' },
-        ],
-        mutasi: [
-            { id_mutasi: 1, id_rekening: 1, id_transaksi: 1, tipe_mutasi: 'kredit', nominal: 15000000, saldo_awal: 0, saldo_akhir: 15000000, keterangan: 'Setoran awal gaji Desember', tanggal_mutasi: '2026-12-01 09:15:00' },
-            { id_mutasi: 2, id_rekening: 1, id_transaksi: 2, tipe_mutasi: 'debit', nominal: 1000000, saldo_awal: 15000000, saldo_akhir: 14000000, keterangan: 'Transfer keluar ke Siti Aminah', tanggal_mutasi: '2026-12-05 14:20:00' },
-            { id_mutasi: 3, id_rekening: 2, id_transaksi: 3, tipe_mutasi: 'kredit', nominal: 8200000, saldo_awal: 0, saldo_akhir: 8200000, keterangan: 'Setoran tunai di KC Banda Aceh', tanggal_mutasi: '2026-12-02 10:30:00' },
-            { id_mutasi: 4, id_rekening: 2, id_transaksi: 4, tipe_mutasi: 'kredit', nominal: 1000000, saldo_awal: 8200000, saldo_akhir: 9200000, keterangan: 'Transfer masuk dari Ahmad Fauzi', tanggal_mutasi: '2026-12-05 14:20:00' },
-            { id_mutasi: 5, id_rekening: 1, id_transaksi: 5, tipe_mutasi: 'debit', nominal: 1506500, saldo_awal: 14000000, saldo_akhir: 12493500, keterangan: 'Transfer antar bank + biaya Rp6.500', tanggal_mutasi: '2026-12-10 16:45:00' },
-            { id_mutasi: 6, id_rekening: 3, id_transaksi: 6, tipe_mutasi: 'kredit', nominal: 50000000, saldo_awal: 0, saldo_akhir: 50000000, keterangan: 'Setoran modal usaha', tanggal_mutasi: '2026-12-03 11:00:00' },
-            { id_mutasi: 7, id_rekening: 3, id_transaksi: 7, tipe_mutasi: 'debit', nominal: 5000000, saldo_awal: 50000000, saldo_akhir: 45000000, keterangan: 'Penarikan tunai operasional', tanggal_mutasi: '2026-12-12 13:10:00' },
-            { id_mutasi: 8, id_rekening: 4, id_transaksi: 8, tipe_mutasi: 'kredit', nominal: 6500000, saldo_awal: 0, saldo_akhir: 6500000, keterangan: 'Setoran tunai tabungan', tanggal_mutasi: '2026-12-04 09:45:00' },
-            { id_mutasi: 9, id_rekening: 5, id_transaksi: 9, tipe_mutasi: 'kredit', nominal: 120000000, saldo_awal: 0, saldo_akhir: 120000000, keterangan: 'Setoran giro proyek Q4', tanggal_mutasi: '2026-12-06 10:00:00' },
-            { id_mutasi: 10, id_rekening: 6, id_transaksi: 10, tipe_mutasi: 'kredit', nominal: 1850000, saldo_awal: 0, saldo_akhir: 1850000, keterangan: 'Setoran uang saku bulanan', tanggal_mutasi: '2026-12-08 15:05:00' },
-        ],
+        nasabah: [],
+        jenis_rekening: [],
+        rekening: [],
+        kartu: [],
+        biaya: [],
+        transaksi: [],
+        transfer: [],
+        mutasi: [],
     };
 
     function deepClone(obj) {
@@ -106,6 +32,8 @@
 
     function loadDB() {
         try {
+            // Hapus cache data contoh lama agar state benar-benar bersih
+            localStorage.removeItem('nusabank_db_v1');
             const raw = localStorage.getItem(STORAGE_KEY);
             if (raw) {
                 const parsed = JSON.parse(raw);
@@ -114,7 +42,7 @@
                 }
             }
         } catch (err) {
-            console.warn('Gagal membaca localStorage, memakai seed default:', err);
+            console.warn('Gagal membaca localStorage, memakai data awal kosong:', err);
         }
         const seed = deepClone(DEFAULT_SEED);
         saveDB(seed);

@@ -1,8 +1,6 @@
 /* =====================================================================
  * NUSABANK — Application Controller
- * Implementasi penuh alur Flowchart & Persyaratan Proyek Basis Data:
- * Login -> Validasi Tabel users -> Cek Role -> Modul RBAC -> MySQL/Demo
- * -> Laporan & Mutasi -> Konfirmasi Logout? -> Selesai
+ * Core Banking & Transaction System (Admin, CS, Teller, Manager)
  * ===================================================================== */
 
 (function () {
@@ -17,6 +15,16 @@
     } = window.NusaDB;
 
     const SESSION_KEY = 'nusabank_session_v1';
+    const SIDEBAR_COLLAPSE_KEY = 'nusabank_sidebar_collapsed_v1';
+    const ADMIN_GATE_TOKEN = 'gate-ops-9f4k';
+    const PRIVILEGED_ROLES = ['admin', 'cs', 'manager'];
+    const PUBLIC_ROLES = ['teller'];
+
+    function isAdminGate() {
+        const hash = (window.location.hash || '').replace(/^#\/?/, '').trim();
+        const params = new URLSearchParams(window.location.search);
+        return hash === ADMIN_GATE_TOKEN || params.get('portal') === ADMIN_GATE_TOKEN;
+    }
 
     let db = loadDB();
     let currentUser = loadSession();
@@ -26,99 +34,90 @@
     let bsModals = {};
 
     // =================================================================
-    // ROLE CONFIG (Sesuai Flowchart)
+    // ROLE CONFIG
     // =================================================================
     const ROLE_META = {
         admin: {
             label: 'Admin',
             badgeClass: 'role-admin',
             icon: 'fa-user-shield',
-            flowTitle: 'Kelola Master Data (Cabang, Pegawai, Users, Jenis Rekening, Biaya)',
+            scopeDesc: 'Kelola Master Data (Cabang, Pegawai, Users, Jenis Rekening, Biaya)',
             defaultMenu: 'dashboard',
             menus: [
                 { section: 'Utama' },
                 { id: 'dashboard', label: 'Dashboard Admin', icon: 'fa-gauge-high' },
-                { section: 'Master Data (RBAC Admin)' },
+                { section: 'Master Data' },
                 { id: 'cabang', label: 'Master Cabang', icon: 'fa-building-columns' },
                 { id: 'pegawai', label: 'Master Pegawai', icon: 'fa-id-badge' },
                 { id: 'users', label: 'Kelola Users', icon: 'fa-user-lock' },
                 { id: 'jenis_rekening', label: 'Jenis Rekening', icon: 'fa-layer-group' },
                 { id: 'biaya', label: 'Master Biaya', icon: 'fa-tags' },
-                { section: 'Dokumentasi' },
-                { id: 'flowchart', label: 'Alur Sistem (Flowchart)', icon: 'fa-diagram-project' },
             ],
         },
         cs: {
             label: 'Customer Service',
             badgeClass: 'role-cs',
             icon: 'fa-headset',
-            flowTitle: 'Kelola Nasabah, Pembukaan Rekening & Kartu',
+            scopeDesc: 'Kelola Nasabah, Pembukaan Rekening & Kartu',
             defaultMenu: 'dashboard',
             menus: [
                 { section: 'Utama' },
                 { id: 'dashboard', label: 'Dashboard CS', icon: 'fa-gauge-high' },
-                { section: 'Layanan Nasabah (RBAC CS)' },
+                { section: 'Layanan Nasabah' },
                 { id: 'nasabah', label: 'Data Nasabah', icon: 'fa-users' },
                 { id: 'rekening', label: 'Rekening & Pembukaan', icon: 'fa-wallet' },
                 { id: 'kartu', label: 'Manajemen Kartu', icon: 'fa-credit-card' },
-                { section: 'Dokumentasi' },
-                { id: 'flowchart', label: 'Alur Sistem (Flowchart)', icon: 'fa-diagram-project' },
             ],
         },
         teller: {
             label: 'Teller',
             badgeClass: 'role-teller',
             icon: 'fa-cash-register',
-            flowTitle: 'Proses Setor Tunai, Tarik Tunai & Transfer',
+            scopeDesc: 'Proses Setor Tunai, Tarik Tunai & Transfer',
             defaultMenu: 'dashboard',
             menus: [
                 { section: 'Utama' },
                 { id: 'dashboard', label: 'Dashboard Teller', icon: 'fa-gauge-high' },
-                { section: 'Operasional (RBAC Teller)' },
+                { section: 'Operasional Teller' },
                 { id: 'transaksi', label: 'Setor / Tarik / Transfer', icon: 'fa-money-bill-transfer' },
                 { id: 'riwayat_transaksi', label: 'Riwayat Transaksi', icon: 'fa-clock-rotate-left' },
                 { id: 'laporan_mutasi', label: 'Cek Mutasi Rekening', icon: 'fa-receipt' },
-                { section: 'Dokumentasi' },
-                { id: 'flowchart', label: 'Alur Sistem (Flowchart)', icon: 'fa-diagram-project' },
             ],
         },
         manager: {
             label: 'Manager',
             badgeClass: 'role-manager',
             icon: 'fa-chart-line',
-            flowTitle: 'Monitoring Dashboard, Rekap Cabang & Laporan',
+            scopeDesc: 'Monitoring Dashboard, Rekap Cabang & Laporan',
             defaultMenu: 'dashboard',
             menus: [
                 { section: 'Utama' },
                 { id: 'dashboard', label: 'Dashboard Monitoring', icon: 'fa-gauge-high' },
-                { section: 'Laporan & SQL Views' },
+                { section: 'Laporan & Analitik' },
                 { id: 'laporan_cabang', label: 'Rekap Transaksi Cabang', icon: 'fa-building-user' },
                 { id: 'laporan_rekening', label: 'Laporan Ringkasan Rekening', icon: 'fa-file-invoice-dollar' },
                 { id: 'laporan_mutasi', label: 'Laporan Mutasi Lengkap', icon: 'fa-book-open' },
-                { id: 'analitik', label: 'Analitik & Agregasi SQL', icon: 'fa-chart-pie' },
-                { section: 'Dokumentasi' },
-                { id: 'flowchart', label: 'Alur Sistem (Flowchart)', icon: 'fa-diagram-project' },
+                { id: 'analitik', label: 'Analitik Keuangan', icon: 'fa-chart-pie' },
             ],
         },
     };
 
     const PAGE_TITLES = {
         dashboard: ['Dashboard', 'Ringkasan operasional NusaBank'],
-        cabang: ['Master Cabang', 'Kelola kantor cabang NusaBank (tabel cabang)'],
-        pegawai: ['Master Pegawai', 'Kelola data pegawai per cabang (tabel pegawai)'],
-        users: ['Kelola Users', 'Kelola akun login & status aktif (tabel users)'],
-        jenis_rekening: ['Jenis Rekening', 'Produk tabungan & giro (tabel jenis_rekening)'],
-        biaya: ['Master Biaya', 'Tarif biaya admin, transfer & kartu (tabel biaya)'],
-        nasabah: ['Data Nasabah', 'CRUD data identitas nasabah (tabel nasabah)'],
-        rekening: ['Rekening & Pembukaan', 'Pembukaan & pengelolaan rekening (tabel rekening)'],
-        kartu: ['Manajemen Kartu', 'Penerbitan kartu debit/kredit & trigger kadaluarsa'],
-        transaksi: ['Setor / Tarik / Transfer', 'Eksekusi transaksi atomik (Stored Procedure ACID)'],
-        riwayat_transaksi: ['Riwayat Transaksi', 'Seluruh transaksi masuk & keluar (tabel transaksi & transfer)'],
-        laporan_cabang: ['Rekap Transaksi Cabang', 'Sumber: VIEW v_rekap_transaksi_cabang'],
-        laporan_rekening: ['Laporan Ringkasan Rekening', 'Sumber: VIEW v_ringkasan_rekening'],
-        laporan_mutasi: ['Laporan Mutasi Lengkap', 'Sumber: VIEW v_mutasi_lengkap'],
-        analitik: ['Analitik & Agregasi SQL', 'Subquery, COUNT, SUM, AVG, MIN, MAX, GROUP BY & HAVING'],
-        flowchart: ['Alur Sistem (Flowchart)', 'Visualisasi alur autentikasi & RBAC NusaBank'],
+        cabang: ['Master Cabang', 'Kelola jaringan kantor cabang NusaBank'],
+        pegawai: ['Master Pegawai', 'Kelola data kepegawaian per cabang'],
+        users: ['Kelola Users', 'Kelola akun login dan status akses pengguna'],
+        jenis_rekening: ['Jenis Rekening', 'Kelola produk tabungan dan giro'],
+        biaya: ['Master Biaya', 'Kelola tarif biaya admin, transfer, dan kartu'],
+        nasabah: ['Data Nasabah', 'Kelola data identitas dan profil nasabah'],
+        rekening: ['Rekening & Pembukaan', 'Pembukaan dan pengelolaan rekening nasabah'],
+        kartu: ['Manajemen Kartu', 'Penerbitan dan pengelolaan kartu debit & kredit'],
+        transaksi: ['Setor / Tarik / Transfer', 'Layanan transaksi keuangan nasabah'],
+        riwayat_transaksi: ['Riwayat Transaksi', 'Catatan seluruh transaksi masuk dan keluar'],
+        laporan_cabang: ['Rekap Transaksi Cabang', 'Ringkasan performa dan arus kas per cabang'],
+        laporan_rekening: ['Laporan Ringkasan Rekening', 'Daftar saldo dan status seluruh rekening'],
+        laporan_mutasi: ['Laporan Mutasi Lengkap', 'Riwayat perubahan saldo seluruh rekening'],
+        analitik: ['Analitik Keuangan', 'Statistik portofolio dana dan distribusi produk'],
     };
 
     // =================================================================
@@ -248,7 +247,7 @@
         if (!currentUser) {
             loginView.classList.remove('d-none');
             appView.classList.add('d-none');
-            renderDemoChips();
+            renderAuthPortal();
             return;
         }
 
@@ -273,34 +272,151 @@
         navigate(activePage);
     }
 
-    function renderDemoChips() {
-        const wrap = document.getElementById('demoChipContainer');
-        if (!wrap) return;
-        const samples = [
-            { role: 'admin', label: 'Admin', email: 'admin@nusabank.id', color: '#1e2d64', desc: 'Master Data' },
-            { role: 'cs', label: 'CS', email: 'alip@nusabank.id', color: '#124542', desc: 'Nasabah & Rek' },
-            { role: 'teller', label: 'Teller', email: 'farhan@nusabank.id', color: '#384e18', desc: 'Setor/Tarik/Trf' },
-            { role: 'manager', label: 'Manager', email: 'ika@nusabank.id', color: '#292f34', desc: 'Laporan & View' },
-        ];
-        wrap.innerHTML = samples.map(s => {
-            const u = db.users.find(x => x.email === s.email);
-            const inactive = u && Number(u.is_active) !== 1;
-            return `
-                <button type="button" class="demo-chip" data-fill-email="${s.email}">
-                    <span class="role-tag" style="color:${s.color}">
-                        ${s.label} · ${s.desc}${inactive ? ' (NONAKTIF)' : ''}
-                    </span>
-                    <span class="chip-email">${s.email}</span>
-                </button>
-            `;
-        }).join('');
-        wrap.querySelectorAll('[data-fill-email]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                document.getElementById('loginEmail').value = btn.dataset.fillEmail;
-                document.getElementById('loginPassword').value = 'password';
-                document.getElementById('loginError').classList.add('d-none');
-            });
+    function populateRegCabang() {
+        db = loadDB();
+        const sel = document.getElementById('regCabang');
+        if (!sel) return;
+        const aktif = db.cabang.filter(c => c.status === 'aktif');
+        const list = aktif.length ? aktif : db.cabang;
+        if (!list.length) {
+            sel.innerHTML = `<option value="">-- Belum ada cabang --</option>`;
+            return;
+        }
+        sel.innerHTML = list.map(c => `<option value="${c.id_cabang}">${escapeHtml(c.nama_cabang)}</option>`).join('');
+    }
+
+    function setAuthMode(mode) {
+        const loginForm = document.getElementById('loginForm');
+        const registerForm = document.getElementById('registerForm');
+        const tabLogin = document.getElementById('tabBtnLogin');
+        const tabReg = document.getElementById('tabBtnRegister');
+        const errBox = document.getElementById('loginError');
+        const okBox = document.getElementById('registerSuccess');
+        if (errBox) errBox.classList.add('d-none');
+        if (okBox) okBox.classList.add('d-none');
+
+        const isReg = mode === 'register' && !isAdminGate();
+        loginForm.classList.toggle('d-none', isReg);
+        registerForm.classList.toggle('d-none', !isReg);
+        tabLogin.classList.toggle('active', !isReg);
+        tabReg.classList.toggle('active', isReg);
+        if (isReg) populateRegCabang();
+    }
+
+    function renderAuthPortal() {
+        const gate = isAdminGate();
+        const loginView = document.getElementById('loginView');
+        const badge = document.getElementById('authBadge');
+        const title = document.getElementById('authTitle');
+        const subtitle = document.getElementById('authSubtitle');
+        const tabs = document.getElementById('authTabs');
+        const gateNotice = document.getElementById('gateNotice');
+        const btnSubmit = document.getElementById('btnLoginSubmit');
+        const footerNote = document.getElementById('authFooterNote');
+
+        if (loginView) loginView.classList.toggle('gate-active', gate);
+
+        if (gate) {
+            badge.className = 'badge gate-badge fw-semibold mb-2';
+            badge.innerHTML = '<i class="fa-solid fa-lock me-1"></i> Akses Terbatas';
+            title.textContent = 'Portal Manajemen Sistem';
+            subtitle.textContent = 'Masukkan kredensial otorisasi untuk melanjutkan.';
+            if (gateNotice) gateNotice.classList.remove('d-none');
+            tabs.classList.add('d-none');
+            btnSubmit.innerHTML = '<i class="fa-solid fa-lock-open me-1"></i> Verifikasi &amp; Masuk';
+            footerNote.textContent = 'Akses terbatas · Sesi dipantau dan dicatat untuk keperluan keamanan.';
+            setAuthMode('login');
+        } else {
+            badge.className = 'badge bg-primary-subtle text-primary fw-semibold mb-2';
+            badge.innerHTML = '<i class="fa-solid fa-shield-halved me-1"></i> Portal Pengguna NusaBank';
+            title.textContent = 'Masuk ke NusaBank';
+            subtitle.textContent = 'Masuk dengan akun Teller / User Anda untuk mengakses sistem.';
+            if (gateNotice) gateNotice.classList.add('d-none');
+            tabs.classList.remove('d-none');
+            btnSubmit.innerHTML = '<i class="fa-solid fa-right-to-bracket me-1"></i> Masuk';
+            footerNote.innerHTML = '&copy; 2026 NusaBank. Hak cipta dilindungi.';
+            populateRegCabang();
+            setAuthMode('login');
+        }
+    }
+
+    function handleRegister(e) {
+        e.preventDefault();
+        const errBox = document.getElementById('loginError');
+        const errText = document.getElementById('loginErrorText');
+        const okBox = document.getElementById('registerSuccess');
+        const okText = document.getElementById('registerSuccessText');
+        errBox.classList.add('d-none');
+        okBox.classList.add('d-none');
+
+        if (isAdminGate()) return;
+
+        // Sinkronkan data terbaru dari localStorage (mis. perubahan dari tab Admin)
+        db = loadDB();
+
+        const nama = document.getElementById('regNama').value.trim();
+        const email = document.getElementById('regEmail').value.trim().toLowerCase();
+        const role = document.getElementById('regRole').value;
+        const idCabang = Number(document.getElementById('regCabang').value);
+        const password = document.getElementById('regPassword').value;
+        const confirm = document.getElementById('regPasswordConfirm').value;
+
+        const showRegErr = (msg) => {
+            errText.textContent = msg;
+            errBox.classList.remove('d-none');
+        };
+
+        if (!nama || !email || !password || !confirm) {
+            return showRegErr('Semua kolom wajib diisi.');
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return showRegErr('Format email tidak valid.');
+        }
+        if (!PUBLIC_ROLES.includes(role)) {
+            return showRegErr('Jabatan yang dipilih tidak tersedia.');
+        }
+        if (password.length < 6) {
+            return showRegErr('Password minimal 6 karakter.');
+        }
+        if (password !== confirm) {
+            return showRegErr('Konfirmasi password tidak cocok.');
+        }
+        if (db.users.some(u => u.email.toLowerCase() === email)) {
+            return showRegErr('Email tersebut sudah terdaftar. Silakan gunakan email lain atau masuk.');
+        }
+
+        const newPegId = nextId(db.pegawai, 'id_pegawai');
+        const jabatanPeg = role === 'cs' ? 'customer_service' : role;
+        const nip = `NIP-${new Date().getFullYear()}${String(newPegId).padStart(3, '0')}`;
+        db.pegawai.push({
+            id_pegawai: newPegId,
+            id_cabang: idCabang || (db.cabang[0] ? db.cabang[0].id_cabang : null),
+            nip,
+            nama_lengkap: nama,
+            jabatan: jabatanPeg,
+            email,
+            telepon: '-',
+            status: 'aktif',
         });
+
+        const newUser = {
+            id_user: nextId(db.users, 'id_user'),
+            id_pegawai: newPegId,
+            nama,
+            email,
+            password,
+            role,
+            is_active: 1,
+        };
+        db.users.push(newUser);
+        saveDB(db);
+
+        document.getElementById('registerForm').reset();
+        setAuthMode('login');
+        document.getElementById('loginEmail').value = email;
+        okText.textContent = 'Pendaftaran berhasil. Silakan masuk dengan email dan password Anda.';
+        okBox.classList.remove('d-none');
+        showToast(`Akun ${nama} berhasil didaftarkan.`, 'success', 'Pendaftaran Berhasil');
     }
 
     function handleLogin(e) {
@@ -309,6 +425,8 @@
         const pass = document.getElementById('loginPassword').value;
         const errBox = document.getElementById('loginError');
         const errText = document.getElementById('loginErrorText');
+        const okBox = document.getElementById('registerSuccess');
+        if (okBox) okBox.classList.add('d-none');
 
         if (!email || !pass) {
             errText.textContent = 'Email dan password wajib diisi.';
@@ -316,14 +434,29 @@
             return;
         }
 
+        // Sinkronkan ulang dari localStorage agar akun baru dari tab lain langsung terbaca
+        db = loadDB();
+
         const user = db.users.find(u => u.email.toLowerCase() === email);
         if (!user || user.password !== pass) {
-            errText.textContent = 'Email atau password tidak valid. Silakan periksa kembali akun di tabel users.';
+            errText.textContent = 'Email atau password tidak valid. Silakan periksa kembali kredensial Anda.';
+            errBox.classList.remove('d-none');
+            return;
+        }
+        // Pisahkan akses portal umum (teller/user) dan portal khusus (admin, cs, manager)
+        const isPrivileged = PRIVILEGED_ROLES.includes(user.role);
+        if (isAdminGate() && !isPrivileged) {
+            errText.textContent = 'Akses ditolak: portal ini terbatas khusus Admin, CS, dan Manager. Gunakan halaman utama untuk akun Teller / User.';
+            errBox.classList.remove('d-none');
+            return;
+        }
+        if (!isAdminGate() && isPrivileged) {
+            errText.textContent = 'Email atau password tidak valid. Silakan periksa kembali kredensial Anda.';
             errBox.classList.remove('d-none');
             return;
         }
         if (Number(user.is_active) !== 1) {
-            errText.textContent = 'Akun ini berstatus NONAKTIF (is_active = 0). Hubungi Administrator untuk mengaktifkan kembali.';
+            errText.textContent = 'Akun Anda sedang dinonaktifkan. Silakan hubungi Administrator untuk mengaktifkan kembali.';
             errBox.classList.remove('d-none');
             return;
         }
@@ -344,7 +477,7 @@
             }
             const active = item.id === activePage ? 'active' : '';
             return `
-                <button type="button" class="sidebar-link ${active}" data-nav="${item.id}">
+                <button type="button" class="sidebar-link ${active}" data-nav="${item.id}" title="${escapeHtml(item.label)}">
                     <i class="fa-solid ${item.icon}"></i>
                     <span>${escapeHtml(item.label)}</span>
                 </button>
@@ -367,7 +500,7 @@
         const meta = ROLE_META[currentUser.role];
         const allowed = meta.menus.filter(m => m.id).map(m => m.id);
         if (!allowed.includes(pageId)) {
-            showToast('Akses ditolak: role Anda tidak memiliki izin membuka modul ini.', 'error', 'RBAC');
+            showToast('Akses ditolak: role Anda tidak memiliki izin membuka modul ini.', 'error', 'Akses Ditolak');
             return;
         }
         activePage = pageId;
@@ -395,7 +528,6 @@
             laporan_rekening: renderLaporanRekening,
             laporan_mutasi: renderLaporanMutasi,
             analitik: renderAnalitik,
-            flowchart: renderFlowchart,
         };
         if (renderers[pageId]) {
             renderers[pageId](container);
@@ -405,6 +537,10 @@
     // =================================================================
     // DASHBOARD (Disesuaikan dengan Role)
     // =================================================================
+    function getInitials(name) {
+        return String(name || 'NB').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || 'NB';
+    }
+
     function renderDashboard(container) {
         const totalSaldo = db.rekening.filter(r => r.status === 'aktif').reduce((s, r) => s + Number(r.saldo), 0);
         const totalRekAktif = db.rekening.filter(r => r.status === 'aktif').length;
@@ -415,96 +551,179 @@
         const meta = ROLE_META[currentUser.role];
 
         const recentMutasi = vMutasiLengkap(db).slice(0, 6);
+        const cabangRekap = vRekapTransaksiCabang(db);
+        const totalMasuk = cabangRekap.reduce((s, r) => s + r.total_uang_masuk, 0);
+        const totalKeluar = cabangRekap.reduce((s, r) => s + r.total_uang_keluar, 0);
+        const maxCabVol = Math.max(1, ...cabangRekap.map(r => Math.max(r.total_uang_masuk, r.total_uang_keluar)));
+
+        const produkStats = db.jenis_rekening.map((jr, idx) => {
+            const reks = db.rekening.filter(r => r.id_jenis_rekening === jr.id_jenis_rekening);
+            const sum = reks.reduce((s, r) => s + Number(r.saldo), 0);
+            const pct = totalSaldo > 0 ? Math.min(100, Math.round((sum / totalSaldo) * 100)) : 0;
+            const fillClass = idx % 3 === 0 ? 'insight-fill-gold' : (idx % 3 === 1 ? 'insight-fill-emerald' : 'insight-fill-obsidian');
+            return { nama: jr.nama_jenis, kode: jr.kode_jenis, count: reks.length, sum, pct, fillClass };
+        }).sort((a, b) => b.sum - a.sum);
+
+        const activeUsersCount = db.users.filter(u => Number(u.is_active) === 1).length;
+        const activeBranchesCount = db.cabang.filter(c => c.status === 'aktif').length;
 
         let quickActions = '';
         if (currentUser.role === 'admin') {
             quickActions = `
-                <button class="btn btn-navy btn-sm" data-go="cabang"><i class="fa-solid fa-building-columns me-1"></i> Kelola Cabang</button>
-                <button class="btn btn-outline-secondary btn-sm" data-go="pegawai"><i class="fa-solid fa-id-badge me-1"></i> Kelola Pegawai</button>
-                <button class="btn btn-outline-secondary btn-sm" data-go="users"><i class="fa-solid fa-user-lock me-1"></i> Kelola Users</button>
-                <button class="btn btn-outline-secondary btn-sm" data-go="biaya"><i class="fa-solid fa-tags me-1"></i> Master Biaya</button>
+                <button class="quick-action-btn primary" data-go="cabang"><i class="fa-solid fa-building-columns"></i><span>Kelola Cabang</span></button>
+                <button class="quick-action-btn" data-go="pegawai"><i class="fa-solid fa-id-badge"></i><span>Kelola Pegawai</span></button>
+                <button class="quick-action-btn" data-go="users"><i class="fa-solid fa-user-lock"></i><span>Kelola Users</span></button>
+                <button class="quick-action-btn" data-go="biaya"><i class="fa-solid fa-tags"></i><span>Master Biaya</span></button>
             `;
         } else if (currentUser.role === 'cs') {
             quickActions = `
-                <button class="btn btn-teal btn-sm" data-go="nasabah"><i class="fa-solid fa-user-plus me-1"></i> Kelola Nasabah</button>
-                <button class="btn btn-outline-secondary btn-sm" data-go="rekening"><i class="fa-solid fa-wallet me-1"></i> Buka Rekening</button>
-                <button class="btn btn-outline-secondary btn-sm" data-go="kartu"><i class="fa-solid fa-credit-card me-1"></i> Terbitkan Kartu</button>
+                <button class="quick-action-btn primary" data-go="nasabah"><i class="fa-solid fa-user-plus"></i><span>Kelola Nasabah</span></button>
+                <button class="quick-action-btn" data-go="rekening"><i class="fa-solid fa-wallet"></i><span>Buka Rekening</span></button>
+                <button class="quick-action-btn" data-go="kartu" style="grid-column: 1 / -1;"><i class="fa-solid fa-credit-card"></i><span>Terbitkan &amp; Kelola Kartu</span></button>
             `;
         } else if (currentUser.role === 'teller') {
             quickActions = `
-                <button class="btn btn-olive btn-sm" data-go="transaksi"><i class="fa-solid fa-money-bill-transfer me-1"></i> Setor / Tarik / Transfer</button>
-                <button class="btn btn-outline-secondary btn-sm" data-go="riwayat_transaksi"><i class="fa-solid fa-clock-rotate-left me-1"></i> Riwayat Transaksi</button>
-                <button class="btn btn-outline-secondary btn-sm" data-go="laporan_mutasi"><i class="fa-solid fa-receipt me-1"></i> Cek Mutasi</button>
+                <button class="quick-action-btn primary" data-go="transaksi" style="grid-column: 1 / -1;"><i class="fa-solid fa-money-bill-transfer"></i><span>Setor / Tarik / Transfer</span></button>
+                <button class="quick-action-btn" data-go="riwayat_transaksi"><i class="fa-solid fa-clock-rotate-left"></i><span>Riwayat Transaksi</span></button>
+                <button class="quick-action-btn" data-go="laporan_mutasi"><i class="fa-solid fa-receipt"></i><span>Cek Mutasi</span></button>
             `;
         } else {
             quickActions = `
-                <button class="btn btn-dark btn-sm" data-go="laporan_cabang"><i class="fa-solid fa-building-user me-1"></i> Rekap Cabang</button>
-                <button class="btn btn-outline-secondary btn-sm" data-go="laporan_rekening"><i class="fa-solid fa-file-invoice-dollar me-1"></i> Ringkasan Rekening</button>
-                <button class="btn btn-outline-secondary btn-sm" data-go="laporan_mutasi"><i class="fa-solid fa-book-open me-1"></i> Mutasi Lengkap</button>
-                <button class="btn btn-outline-secondary btn-sm" data-go="analitik"><i class="fa-solid fa-chart-pie me-1"></i> Analitik SQL</button>
+                <button class="quick-action-btn primary" data-go="laporan_cabang"><i class="fa-solid fa-building-user"></i><span>Rekap Cabang</span></button>
+                <button class="quick-action-btn" data-go="laporan_rekening"><i class="fa-solid fa-file-invoice-dollar"></i><span>Ringkasan Rekening</span></button>
+                <button class="quick-action-btn" data-go="laporan_mutasi"><i class="fa-solid fa-book-open"></i><span>Mutasi Lengkap</span></button>
+                <button class="quick-action-btn" data-go="analitik"><i class="fa-solid fa-chart-pie"></i><span>Analitik Keuangan</span></button>
             `;
         }
 
         container.innerHTML = `
-            <div class="nb-card mb-4 p-4" style="background: linear-gradient(120deg, #1b2a5b 0%, #124542 100%); color: #fff; border: 0;">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="dashboard-hero mb-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 position-relative" style="z-index:1;">
                     <div>
-                        <span class="role-badge bg-white text-dark mb-2"><i class="fa-solid ${meta.icon}"></i> Role: ${meta.label}</span>
+                        <span class="hero-role-chip mb-2"><i class="fa-solid ${meta.icon}"></i> Role: ${meta.label}</span>
                         <h4 class="fw-bold mb-1">Selamat Datang, ${escapeHtml(currentUser.nama)}!</h4>
-                        <p class="mb-0 opacity-75 small">Wewenang sesuai flowchart: <strong>${escapeHtml(meta.flowTitle)}</strong></p>
+                        <p class="mb-0 opacity-75 small">Lingkup wewenang: <strong>${escapeHtml(meta.scopeDesc)}</strong></p>
                     </div>
-                    <button class="btn btn-warning btn-sm fw-semibold" data-go="flowchart">
-                        <i class="fa-solid fa-diagram-project me-1"></i> Lihat Posisi di Flowchart
-                    </button>
+                    <div class="hero-metrics">
+                        <div class="hero-metric-box">
+                            <div class="hero-metric-label"><i class="fa-solid fa-arrow-trend-up me-1"></i>Dana Masuk</div>
+                            <div class="hero-metric-value">${formatRupiah(totalMasuk)}</div>
+                        </div>
+                        <div class="hero-metric-box">
+                            <div class="hero-metric-label"><i class="fa-solid fa-arrow-trend-down me-1"></i>Dana Keluar</div>
+                            <div class="hero-metric-value">${formatRupiah(totalKeluar)}</div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
             <div class="row g-3 mb-4">
                 <div class="col-12 col-sm-6 col-xl-3">
-                    <div class="kpi-card" style="--kpi-accent:#1b2a5b;--kpi-soft:#eef2ff;">
-                        <div class="d-flex justify-content-between align-items-start">
-                            <div>
-                                <div class="kpi-label">Total Dana Kelolaan</div>
-                                <div class="kpi-value">${formatRupiah(totalSaldo)}</div>
-                                <div class="kpi-sub">${totalRekAktif} rekening aktif</div>
-                            </div>
+                    <div class="kpi-card" style="--kpi-accent:#c6a15b;--kpi-soft:#f8f3e8;">
+                        <div class="kpi-top">
+                            <div class="kpi-label">Total Dana Kelolaan</div>
                             <div class="kpi-icon"><i class="fa-solid fa-vault"></i></div>
                         </div>
+                        <div class="kpi-value">${formatRupiah(totalSaldo)}</div>
+                        <div class="kpi-sub d-flex justify-content-between align-items-center">
+                            <span>${totalRekAktif} rekening aktif</span>
+                            <span class="summary-badge">Utama</span>
+                        </div>
                     </div>
                 </div>
                 <div class="col-12 col-sm-6 col-xl-3">
-                    <div class="kpi-card" style="--kpi-accent:#124542;--kpi-soft:#e6f4f2;">
-                        <div class="d-flex justify-content-between align-items-start">
-                            <div>
-                                <div class="kpi-label">Total Nasabah</div>
-                                <div class="kpi-value">${totalNasabah}</div>
-                                <div class="kpi-sub">${totalKartuAktif} kartu aktif beredar</div>
-                            </div>
+                    <div class="kpi-card" style="--kpi-accent:#0f4c43;--kpi-soft:#eaf4f2;">
+                        <div class="kpi-top">
+                            <div class="kpi-label">Total Nasabah</div>
                             <div class="kpi-icon"><i class="fa-solid fa-users"></i></div>
                         </div>
+                        <div class="kpi-value">${totalNasabah}</div>
+                        <div class="kpi-sub">${totalKartuAktif} kartu aktif beredar</div>
                     </div>
                 </div>
                 <div class="col-12 col-sm-6 col-xl-3">
-                    <div class="kpi-card" style="--kpi-accent:#354d16;--kpi-soft:#eef5e6;">
-                        <div class="d-flex justify-content-between align-items-start">
-                            <div>
-                                <div class="kpi-label">Volume Transaksi</div>
-                                <div class="kpi-value">${formatRupiah(totalVolume)}</div>
-                                <div class="kpi-sub">${totalTrx} transaksi tercatat</div>
-                            </div>
+                    <div class="kpi-card" style="--kpi-accent:#1e3f35;--kpi-soft:#ebf3f0;">
+                        <div class="kpi-top">
+                            <div class="kpi-label">Volume Transaksi</div>
                             <div class="kpi-icon"><i class="fa-solid fa-arrow-right-arrow-left"></i></div>
+                        </div>
+                        <div class="kpi-value">${formatRupiah(totalVolume)}</div>
+                        <div class="kpi-sub">${totalTrx} transaksi tercatat</div>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="kpi-card" style="--kpi-accent:#141b26;--kpi-soft:#f0f2f5;">
+                        <div class="kpi-top">
+                            <div class="kpi-label">Kantor Cabang &amp; Staf</div>
+                            <div class="kpi-icon"><i class="fa-solid fa-building-columns"></i></div>
+                        </div>
+                        <div class="kpi-value">${db.cabang.length} <span class="fs-6 text-muted fw-normal">cabang</span></div>
+                        <div class="kpi-sub">${db.pegawai.length} pegawai · ${activeUsersCount} user aktif</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-xl-7">
+                    <div class="nb-card h-100">
+                        <div class="nb-card-header">
+                            <div>
+                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-chart-column me-2" style="color:var(--nb-emerald)"></i>Arus Kas per Cabang</h6>
+                                <small class="text-muted">Perbandingan dana masuk dan keluar antar kantor cabang</small>
+                            </div>
+                            <div class="d-flex align-items-center gap-3 small text-muted">
+                                <span class="d-inline-flex align-items-center gap-1"><span class="legend-dot" style="background:var(--nb-emerald);"></span>Masuk</span>
+                                <span class="d-inline-flex align-items-center gap-1"><span class="legend-dot" style="background:var(--nb-gold);"></span>Keluar</span>
+                            </div>
+                        </div>
+                        <div class="p-3 p-md-4">
+                            ${cabangRekap.length ? cabangRekap.map(r => {
+                                const inPct = Math.round((r.total_uang_masuk / maxCabVol) * 100);
+                                const outPct = Math.round((r.total_uang_keluar / maxCabVol) * 100);
+                                return `
+                                    <div class="insight-row">
+                                        <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
+                                            <div>
+                                                <span class="fw-semibold small">${escapeHtml(r.nama_cabang)}</span>
+                                                <span class="text-muted ms-1" style="font-size:0.72rem;">${escapeHtml(r.kota)}</span>
+                                            </div>
+                                            <span class="font-mono small text-muted">${r.total_transaksi} trx · ${r.jumlah_rekening} rek</span>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-2 mb-1">
+                                            <div class="insight-track flex-grow-1"><div class="insight-fill-emerald" style="width:${inPct}%"></div></div>
+                                            <span class="font-mono small fw-semibold text-end" style="min-width:112px;color:var(--nb-emerald);">${formatRupiah(r.total_uang_masuk)}</span>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="insight-track flex-grow-1"><div class="insight-fill-gold" style="width:${outPct}%"></div></div>
+                                            <span class="font-mono small fw-semibold text-end text-muted" style="min-width:112px;">${formatRupiah(r.total_uang_keluar)}</span>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('') : `<div class="text-center text-muted small py-4"><i class="fa-solid fa-building-columns d-block fs-4 mb-2 opacity-50"></i>Belum ada data cabang.</div>`}
                         </div>
                     </div>
                 </div>
-                <div class="col-12 col-sm-6 col-xl-3">
-                    <div class="kpi-card" style="--kpi-accent:#292f34;--kpi-soft:#f1f5f9;">
-                        <div class="d-flex justify-content-between align-items-start">
+                <div class="col-12 col-xl-5">
+                    <div class="nb-card h-100">
+                        <div class="nb-card-header">
                             <div>
-                                <div class="kpi-label">Kantor Cabang & Staf</div>
-                                <div class="kpi-value">${db.cabang.length} <span class="fs-6 text-muted fw-normal">cabang</span></div>
-                                <div class="kpi-sub">${db.pegawai.length} pegawai · ${db.users.filter(u => Number(u.is_active) === 1).length} user aktif</div>
+                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-layer-group me-2" style="color:var(--nb-gold-dark)"></i>Portofolio Produk</h6>
+                                <small class="text-muted">Sebaran saldo berdasarkan jenis rekening</small>
                             </div>
-                            <div class="kpi-icon"><i class="fa-solid fa-building-columns"></i></div>
+                        </div>
+                        <div class="p-3 p-md-4">
+                            ${produkStats.length ? produkStats.map(p => `
+                                <div class="insight-row">
+                                    <div class="d-flex justify-content-between align-items-baseline gap-2 mb-1">
+                                        <div class="min-w-0">
+                                            <div class="fw-semibold small text-truncate">${escapeHtml(p.nama)}</div>
+                                            <div class="text-muted" style="font-size:0.72rem;">${p.count} rekening · ${p.pct}% dari total dana</div>
+                                        </div>
+                                        <span class="font-mono small fw-bold text-nowrap">${formatRupiah(p.sum)}</span>
+                                    </div>
+                                    <div class="insight-track"><div class="${p.fillClass}" style="width:${Math.max(p.pct, p.sum > 0 ? 3 : 0)}%"></div></div>
+                                </div>
+                            `).join('') : `<div class="text-center text-muted small py-4"><i class="fa-solid fa-layer-group d-block fs-4 mb-2 opacity-50"></i>Belum ada data produk rekening.</div>`}
                         </div>
                     </div>
                 </div>
@@ -515,8 +734,8 @@
                     <div class="nb-card h-100">
                         <div class="nb-card-header">
                             <div>
-                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-clock-rotate-left text-primary me-2"></i>Aktivitas Mutasi Terbaru</h6>
-                                <small class="text-muted">Audit trail langsung dari <span class="font-mono">v_mutasi_lengkap</span></small>
+                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-clock-rotate-left me-2" style="color:var(--nb-gold-dark)"></i>Aktivitas Mutasi Terbaru</h6>
+                                <small class="text-muted">Riwayat transaksi terbaru lintas rekening</small>
                             </div>
                             ${currentUser.role === 'teller' || currentUser.role === 'manager'
                                 ? `<button class="btn btn-outline-secondary btn-sm" data-go="laporan_mutasi">Lihat Semua</button>`
@@ -526,66 +745,79 @@
                             <table class="table table-nb mb-0">
                                 <thead>
                                     <tr>
+                                        <th>Nasabah / Rekening</th>
                                         <th>Waktu</th>
-                                        <th>No. Rekening / Nasabah</th>
                                         <th>Tipe</th>
                                         <th class="text-end">Nominal</th>
                                         <th class="text-end">Saldo Akhir</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    ${recentMutasi.map(m => `
+                                    ${recentMutasi.length ? recentMutasi.map(m => `
                                         <tr>
-                                            <td class="text-nowrap small text-muted">${escapeHtml(formatDateTime(m.tanggal_mutasi))}</td>
                                             <td>
-                                                <div class="fw-semibold">${escapeHtml(m.nama_nasabah)}</div>
-                                                <div class="font-mono small text-muted">${escapeHtml(m.no_rekening)}</div>
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <span class="tx-avatar ${m.tipe_mutasi === 'kredit' ? 'kredit' : 'debit'}">${escapeHtml(getInitials(m.nama_nasabah))}</span>
+                                                    <div class="min-w-0">
+                                                        <div class="fw-semibold text-truncate">${escapeHtml(m.nama_nasabah)}</div>
+                                                        <div class="font-mono small text-muted">${escapeHtml(m.no_rekening)}</div>
+                                                    </div>
+                                                </div>
                                             </td>
+                                            <td class="text-nowrap small text-muted">${escapeHtml(formatDateTime(m.tanggal_mutasi))}</td>
                                             <td>${statusBadge(m.tipe_mutasi)}</td>
-                                            <td class="text-end fw-semibold ${m.tipe_mutasi === 'kredit' ? 'text-success' : 'text-danger'}">
+                                            <td class="text-end fw-semibold text-nowrap" style="color:${m.tipe_mutasi === 'kredit' ? 'var(--nb-emerald)' : '#8c2627'};">
                                                 ${m.tipe_mutasi === 'kredit' ? '+' : '-'}${formatRupiah(m.nominal)}
                                             </td>
-                                            <td class="text-end fw-semibold">${formatRupiah(m.saldo_akhir)}</td>
+                                            <td class="text-end fw-semibold text-nowrap">${formatRupiah(m.saldo_akhir)}</td>
                                         </tr>
-                                    `).join('')}
+                                    `).join('') : `<tr><td colspan="5" class="text-center text-muted small py-5"><i class="fa-solid fa-clock-rotate-left d-block fs-4 mb-2 opacity-50"></i>Belum ada aktivitas mutasi.</td></tr>`}
                                 </tbody>
                             </table>
                         </div>
                     </div>
                 </div>
-                <div class="col-12 col-xl-4">
-                    <div class="nb-card mb-3">
-                        <div class="nb-card-header">
-                            <h6 class="fw-bold mb-0"><i class="fa-solid fa-bolt text-warning me-2"></i>Aksi Cepat (${escapeHtml(meta.label)})</h6>
-                        </div>
-                        <div class="p-3 d-flex flex-wrap gap-2">
-                            ${quickActions}
-                        </div>
-                    </div>
+                <div class="col-12 col-xl-4 d-flex flex-column gap-3">
                     <div class="nb-card">
                         <div class="nb-card-header">
-                            <h6 class="fw-bold mb-0"><i class="fa-solid fa-database text-success me-2"></i>Arsitektur Basis Data</h6>
+                            <div>
+                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-bolt me-2" style="color:var(--nb-gold-dark)"></i>Aksi Cepat</h6>
+                                <small class="text-muted">Menu utama ${escapeHtml(meta.label)}</small>
+                            </div>
                         </div>
-                        <div class="p-3 small">
-                            <div class="d-flex justify-content-between py-1 border-bottom">
-                                <span class="text-muted">Skema Database</span>
-                                <span class="font-mono fw-semibold">nusabank_db (3NF)</span>
+                        <div class="p-3">
+                            <div class="quick-action-grid">
+                                ${quickActions}
                             </div>
-                            <div class="d-flex justify-content-between py-1 border-bottom">
-                                <span class="text-muted">Total Tabel & FK</span>
-                                <span class="fw-semibold">11 Tabel · 14 FK</span>
+                        </div>
+                    </div>
+                    <div class="nb-card flex-grow-1">
+                        <div class="nb-card-header">
+                            <div>
+                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-building-columns me-2" style="color:var(--nb-emerald)"></i>Ringkasan Operasional</h6>
+                                <small class="text-muted">Status layanan aktif saat ini</small>
                             </div>
-                            <div class="d-flex justify-content-between py-1 border-bottom">
-                                <span class="text-muted">SQL Views</span>
-                                <span class="fw-semibold">3 Views Siap Pakai</span>
+                        </div>
+                        <div class="p-3">
+                            <div class="summary-row">
+                                <span class="label"><span class="summary-dot emerald"></span>Kantor Cabang Aktif</span>
+                                <span class="value">${activeBranchesCount} Cabang</span>
                             </div>
-                            <div class="d-flex justify-content-between py-1 border-bottom">
-                                <span class="text-muted">Stored Procedures</span>
-                                <span class="fw-semibold">3 SP Atomik (ACID)</span>
+                            <div class="summary-row">
+                                <span class="label"><span class="summary-dot obsidian"></span>Total Pegawai</span>
+                                <span class="value">${db.pegawai.length} Pegawai</span>
                             </div>
-                            <div class="d-flex justify-content-between py-1">
-                                <span class="text-muted">Trigger & Function</span>
-                                <span class="fw-semibold">2 Trigger · 2 Function</span>
+                            <div class="summary-row">
+                                <span class="label"><span class="summary-dot"></span>Rekening Aktif</span>
+                                <span class="value">${totalRekAktif} Rekening</span>
+                            </div>
+                            <div class="summary-row">
+                                <span class="label"><span class="summary-dot emerald"></span>Kartu Aktif</span>
+                                <span class="value">${totalKartuAktif} Kartu</span>
+                            </div>
+                            <div class="summary-row">
+                                <span class="label"><span class="summary-dot obsidian"></span>Jenis Produk</span>
+                                <span class="value">${db.jenis_rekening.length} Produk</span>
                             </div>
                         </div>
                     </div>
@@ -645,7 +877,6 @@
                 <div class="nb-card-header">
                     <div>
                         <h6 class="fw-bold mb-0"><i class="fa-solid fa-building-columns text-primary me-2"></i>Data Kantor Cabang</h6>
-                        <span class="sql-pill mt-1">SELECT * FROM cabang</span>
                     </div>
                     <button class="btn btn-navy btn-sm" id="btnAddCabang"><i class="fa-solid fa-plus me-1"></i> Tambah Cabang</button>
                 </div>
@@ -704,7 +935,7 @@
                     const hasPeg = db.pegawai.some(p => p.id_cabang === c.id_cabang);
                     const hasRek = db.rekening.some(r => r.id_cabang === c.id_cabang);
                     if (hasPeg || hasRek) {
-                        showToast('FK Constraint ON DELETE RESTRICT: Cabang masih dipakai oleh data pegawai/rekening.', 'error', 'Gagal Menghapus');
+                        showToast('Cabang tidak dapat dihapus karena masih digunakan oleh data pegawai atau rekening.', 'error', 'Gagal Menghapus');
                         return;
                     }
                     db.cabang = db.cabang.filter(x => x.id_cabang !== c.id_cabang);
@@ -729,7 +960,7 @@
             `, (data) => {
                 const kode = data.kode_cabang.trim().toUpperCase();
                 if (db.cabang.some(x => x.kode_cabang.toUpperCase() === kode && x.id_cabang !== id)) {
-                    return { error: `UNIQUE Constraint Violation: Kode cabang "${kode}" sudah terdaftar.` };
+                    return { error: `Kode cabang "${kode}" sudah terdaftar.` };
                 }
                 if (id) {
                     Object.assign(c, { ...data, kode_cabang: kode });
@@ -758,7 +989,6 @@
                 <div class="nb-card-header">
                     <div>
                         <h6 class="fw-bold mb-0"><i class="fa-solid fa-id-badge text-primary me-2"></i>Data Pegawai</h6>
-                        <span class="sql-pill mt-1">SELECT p.*, c.nama_cabang FROM pegawai p JOIN cabang c</span>
                     </div>
                     <button class="btn btn-navy btn-sm" id="btnAddPegawai"><i class="fa-solid fa-plus me-1"></i> Tambah Pegawai</button>
                 </div>
@@ -817,7 +1047,7 @@
                     const hasUser = db.users.some(u => u.id_pegawai === p.id_pegawai);
                     const hasTrx = db.transaksi.some(t => t.id_pegawai === p.id_pegawai);
                     if (hasUser || hasTrx) {
-                        showToast('FK Constraint ON DELETE RESTRICT: Pegawai masih terhubung ke tabel users/transaksi.', 'error', 'Gagal Menghapus');
+                        showToast('Pegawai tidak dapat dihapus karena masih terhubung dengan akun atau riwayat transaksi.', 'error', 'Gagal Menghapus');
                         return;
                     }
                     db.pegawai = db.pegawai.filter(x => x.id_pegawai !== p.id_pegawai);
@@ -844,10 +1074,10 @@
                 </div>
             `, (data) => {
                 if (db.pegawai.some(x => x.nip.toUpperCase() === data.nip.trim().toUpperCase() && x.id_pegawai !== id)) {
-                    return { error: `UNIQUE Constraint Violation: NIP "${data.nip}" sudah terdaftar.` };
+                    return { error: `NIP "${data.nip}" sudah terdaftar.` };
                 }
                 if (db.pegawai.some(x => x.email.toLowerCase() === data.email.trim().toLowerCase() && x.id_pegawai !== id)) {
-                    return { error: `UNIQUE Constraint Violation: Email "${data.email}" sudah digunakan pegawai lain.` };
+                    return { error: `Email "${data.email}" sudah digunakan pegawai lain.` };
                 }
                 const clean = { ...data, id_cabang: Number(data.id_cabang), nip: data.nip.trim().toUpperCase(), email: data.email.trim().toLowerCase() };
                 if (id) {
@@ -870,19 +1100,14 @@
     }
 
     // =================================================================
-    // ADMIN: 3. KELOLA USERS (termasuk toggle is_active untuk uji flowchart)
+    // ADMIN: 3. KELOLA USERS
     // =================================================================
     function renderUsers(container) {
         container.innerHTML = `
-            <div class="alert alert-light border small d-flex align-items-center gap-2 mb-3">
-                <i class="fa-solid fa-lightbulb text-warning"></i>
-                <span>Tips demo flowchart: Anda dapat menonaktifkan akun (toggle <strong>is_active = 0</strong>) lalu mencoba login ulang untuk mendemonstrasikan cabang <em>"Tidak Valid / Nonaktif → Tampilkan Pesan Error"</em>.</span>
-            </div>
             <div class="nb-card">
                 <div class="nb-card-header">
                     <div>
-                        <h6 class="fw-bold mb-0"><i class="fa-solid fa-user-lock text-primary me-2"></i>Kelola Akun Aplikasi (Users)</h6>
-                        <span class="sql-pill mt-1">SELECT * FROM users</span>
+                        <h6 class="fw-bold mb-0"><i class="fa-solid fa-user-lock text-primary me-2"></i>Kelola Akun Pengguna</h6>
                     </div>
                     <button class="btn btn-navy btn-sm" id="btnAddUser"><i class="fa-solid fa-plus me-1"></i> Tambah User</button>
                 </div>
@@ -963,8 +1188,8 @@
                         ${['admin', 'cs', 'teller', 'manager'].map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${ROLE_META[r].label}</option>`).join('')}
                     </select></div>
                     <div class="col-md-6"><label class="form-label small fw-semibold">Status *</label><select name="is_active" class="form-select">
-                        <option value="1" ${Number(u.is_active) === 1 ? 'selected' : ''}>Aktif (1)</option>
-                        <option value="0" ${Number(u.is_active) === 0 ? 'selected' : ''}>Nonaktif (0)</option>
+                        <option value="1" ${Number(u.is_active) === 1 ? 'selected' : ''}>Aktif</option>
+                        <option value="0" ${Number(u.is_active) === 0 ? 'selected' : ''}>Nonaktif</option>
                     </select></div>
                     <div class="col-md-6"><label class="form-label small fw-semibold">Relasi Pegawai (Opsional)</label><select name="id_pegawai" class="form-select">
                         <option value="">-- Tidak terikat --</option>
@@ -975,11 +1200,11 @@
             `, (data) => {
                 const email = data.email.trim().toLowerCase();
                 if (db.users.some(x => x.email.toLowerCase() === email && x.id_user !== id)) {
-                    return { error: `UNIQUE Constraint Violation: Email "${email}" sudah terdaftar.` };
+                    return { error: `Email "${email}" sudah terdaftar.` };
                 }
                 const pegId = data.id_pegawai ? Number(data.id_pegawai) : null;
                 if (pegId && db.users.some(x => Number(x.id_pegawai) === pegId && x.id_user !== id)) {
-                    return { error: 'UNIQUE Constraint Violation: Pegawai tersebut sudah memiliki akun login (relasi 1:1).' };
+                    return { error: 'Pegawai tersebut sudah memiliki akun login.' };
                 }
                 if (id) {
                     u.nama = data.nama.trim();
@@ -1021,7 +1246,6 @@
                 <div class="nb-card-header">
                     <div>
                         <h6 class="fw-bold mb-0"><i class="fa-solid fa-layer-group text-primary me-2"></i>Master Jenis Rekening</h6>
-                        <span class="sql-pill mt-1">SELECT * FROM jenis_rekening</span>
                     </div>
                     <button class="btn btn-navy btn-sm" id="btnAddJR"><i class="fa-solid fa-plus me-1"></i> Tambah Produk</button>
                 </div>
@@ -1056,7 +1280,7 @@
                 const j = db.jenis_rekening.find(x => x.id_jenis_rekening === Number(b.dataset.del));
                 b.addEventListener('click', () => confirmDelete(`${j.kode_jenis} — ${j.nama_jenis}`, () => {
                     if (db.rekening.some(r => r.id_jenis_rekening === j.id_jenis_rekening)) {
-                        showToast('FK Constraint ON DELETE RESTRICT: Jenis rekening sedang digunakan oleh rekening aktif.', 'error', 'Gagal Menghapus');
+                        showToast('Jenis rekening tidak dapat dihapus karena sedang digunakan oleh rekening aktif.', 'error', 'Gagal Menghapus');
                         return;
                     }
                     db.jenis_rekening = db.jenis_rekening.filter(x => x.id_jenis_rekening !== j.id_jenis_rekening);
@@ -1083,7 +1307,7 @@
             `, (data) => {
                 const kode = data.kode_jenis.trim().toUpperCase();
                 if (db.jenis_rekening.some(x => x.kode_jenis.toUpperCase() === kode && x.id_jenis_rekening !== id)) {
-                    return { error: `UNIQUE Constraint Violation: Kode "${kode}" sudah terdaftar.` };
+                    return { error: `Kode "${kode}" sudah terdaftar.` };
                 }
                 const payload = {
                     kode_jenis: kode,
@@ -1096,7 +1320,7 @@
                     deskripsi: data.deskripsi.trim(),
                 };
                 if (payload.setoran_awal_min < 0 || payload.saldo_min < 0 || payload.bunga_tahunan < 0 || payload.biaya_admin_bulanan < 0) {
-                    return { error: 'CHECK Constraint Violation: Nominal & bunga tidak boleh bernilai negatif.' };
+                    return { error: 'Nominal dan suku bunga tidak boleh bernilai negatif.' };
                 }
                 if (id) {
                     Object.assign(j, payload);
@@ -1123,7 +1347,6 @@
                 <div class="nb-card-header">
                     <div>
                         <h6 class="fw-bold mb-0"><i class="fa-solid fa-tags text-primary me-2"></i>Master Tarif Biaya</h6>
-                        <span class="sql-pill mt-1">SELECT * FROM biaya · fn_hitung_biaya_transfer()</span>
                     </div>
                     <button class="btn btn-navy btn-sm" id="btnAddBiaya"><i class="fa-solid fa-plus me-1"></i> Tambah Tarif</button>
                 </div>
@@ -1156,7 +1379,7 @@
                 const b = db.biaya.find(x => x.id_biaya === Number(btn.dataset.del));
                 btn.addEventListener('click', () => confirmDelete(`${b.kode_biaya} — ${b.nama_biaya}`, () => {
                     if (db.transaksi.some(t => t.id_biaya === b.id_biaya)) {
-                        showToast('FK Constraint ON DELETE RESTRICT: Tarif biaya masih dirujuk oleh riwayat transaksi.', 'error', 'Gagal Menghapus');
+                        showToast('Tarif biaya tidak dapat dihapus karena masih digunakan pada riwayat transaksi.', 'error', 'Gagal Menghapus');
                         return;
                     }
                     db.biaya = db.biaya.filter(x => x.id_biaya !== b.id_biaya);
@@ -1183,7 +1406,7 @@
             `, (data) => {
                 const kode = data.kode_biaya.trim().toUpperCase();
                 if (db.biaya.some(x => x.kode_biaya.toUpperCase() === kode && x.id_biaya !== id)) {
-                    return { error: `UNIQUE Constraint Violation: Kode "${kode}" sudah terdaftar.` };
+                    return { error: `Kode "${kode}" sudah terdaftar.` };
                 }
                 const payload = { ...data, kode_biaya: kode, nominal: Number(data.nominal), persentase: 0 };
                 if (id) {
@@ -1211,7 +1434,6 @@
                 <div class="nb-card-header">
                     <div>
                         <h6 class="fw-bold mb-0"><i class="fa-solid fa-users text-success me-2"></i>Data Nasabah</h6>
-                        <span class="sql-pill mt-1">SELECT *, fn_total_saldo_nasabah(id_nasabah) FROM nasabah</span>
                     </div>
                     <button class="btn btn-teal btn-sm" id="btnAddNasabah"><i class="fa-solid fa-user-plus me-1"></i> Tambah Nasabah</button>
                 </div>
@@ -1267,7 +1489,7 @@
                         <div class="col-6"><span class="text-muted">Email</span><div class="fw-semibold">${escapeHtml(n.email)}</div></div>
                         <div class="col-6"><span class="text-muted">No. HP</span><div class="fw-semibold">${escapeHtml(n.no_hp)}</div></div>
                         <div class="col-12"><span class="text-muted">Alamat</span><div>${escapeHtml(n.alamat)}</div></div>
-                        <div class="col-12 pt-2 border-top"><span class="text-muted">Total Saldo Aktif (<span class="font-mono">fn_total_saldo_nasabah</span>)</span><div class="fs-5 fw-bold text-success">${formatRupiah(fnTotalSaldoNasabah(db, n.id_nasabah))}</div></div>
+                        <div class="col-12 pt-2 border-top"><span class="text-muted">Total Saldo Aktif</span><div class="fs-5 fw-bold text-success">${formatRupiah(fnTotalSaldoNasabah(db, n.id_nasabah))}</div></div>
                     </div>
                     <h6 class="fw-bold small mb-2">Daftar Rekening Dimiliki (${reks.length})</h6>
                     ${reks.length ? `<div class="list-group list-group-flush border rounded">${reks.map(r => `
@@ -1290,7 +1512,7 @@
                 const n = db.nasabah.find(x => x.id_nasabah === Number(b.dataset.del));
                 b.addEventListener('click', () => confirmDelete(`${n.nik} — ${n.nama_lengkap}`, () => {
                     if (db.rekening.some(r => r.id_nasabah === n.id_nasabah)) {
-                        showToast('FK Constraint ON DELETE RESTRICT: Nasabah masih memiliki rekening terdaftar.', 'error', 'Gagal Menghapus');
+                        showToast('Nasabah tidak dapat dihapus karena masih memiliki rekening terdaftar.', 'error', 'Gagal Menghapus');
                         return;
                     }
                     db.nasabah = db.nasabah.filter(x => x.id_nasabah !== n.id_nasabah);
@@ -1324,15 +1546,15 @@
                 const nik = data.nik.trim();
                 const email = data.email.trim().toLowerCase();
                 if (!/^\d{16}$/.test(nik)) return { error: 'NIK wajib berupa 16 digit angka.' };
-                if (db.nasabah.some(x => x.nik === nik && x.id_nasabah !== id)) return { error: `UNIQUE Constraint Violation: NIK "${nik}" sudah terdaftar.` };
-                if (db.nasabah.some(x => x.email.toLowerCase() === email && x.id_nasabah !== id)) return { error: `UNIQUE Constraint Violation: Email "${email}" sudah terdaftar.` };
+                if (db.nasabah.some(x => x.nik === nik && x.id_nasabah !== id)) return { error: `NIK "${nik}" sudah terdaftar.` };
+                if (db.nasabah.some(x => x.email.toLowerCase() === email && x.id_nasabah !== id)) return { error: `Email "${email}" sudah terdaftar.` };
                 const clean = { ...data, nik, email, nama_lengkap: data.nama_lengkap.trim() };
                 if (id) {
                     Object.assign(n, clean);
                     showToast('Data nasabah berhasil diperbarui.');
                 } else {
                     db.nasabah.push({ id_nasabah: nextId(db.nasabah, 'id_nasabah'), ...clean });
-                    showToast('Nasabah baru berhasil disimpan ke MySQL (simulasi).');
+                    showToast('Data nasabah baru berhasil disimpan.');
                 }
                 saveDB(db);
                 draw();
@@ -1354,7 +1576,6 @@
                 <div class="nb-card-header">
                     <div>
                         <h6 class="fw-bold mb-0"><i class="fa-solid fa-wallet text-success me-2"></i>Data Rekening Nasabah</h6>
-                        <span class="sql-pill mt-1">SELECT * FROM v_ringkasan_rekening</span>
                     </div>
                     <button class="btn btn-teal btn-sm" id="btnAddRek"><i class="fa-solid fa-plus me-1"></i> Buka Rekening Baru</button>
                 </div>
@@ -1415,7 +1636,7 @@
                             ${['aktif', 'dibekukan', 'ditutup'].map(s => `<option value="${s}" ${rek.status === s ? 'selected' : ''}>${s}</option>`).join('')}
                         </select>
                     </div>
-                    <div class="small text-muted">Catatan: Saldo tidak diubah langsung dari menu CS demi menjaga integritas audit trail (hanya via transaksi Teller / SP).</div>
+                    <div class="small text-muted">Catatan: Perubahan saldo hanya dapat dilakukan melalui layanan transaksi Teller demi menjaga keakuratan riwayat mutasi.</div>
                 `, (data) => {
                     rek.status = data.status;
                     saveDB(db);
@@ -1430,7 +1651,7 @@
                     const hasKartu = db.kartu.some(k => k.id_rekening === rek.id_rekening);
                     const hasTrx = db.transaksi.some(t => t.id_rekening === rek.id_rekening);
                     if (hasKartu || hasTrx) {
-                        showToast('FK Constraint ON DELETE RESTRICT: Rekening masih memiliki kartu atau riwayat transaksi.', 'error', 'Gagal Menghapus');
+                        showToast('Rekening tidak dapat dihapus karena masih memiliki kartu atau riwayat transaksi.', 'error', 'Gagal Menghapus');
                         return;
                     }
                     db.rekening = db.rekening.filter(x => x.id_rekening !== rek.id_rekening);
@@ -1499,7 +1720,6 @@
                 <div class="nb-card-header">
                     <div>
                         <h6 class="fw-bold mb-0"><i class="fa-solid fa-credit-card text-success me-2"></i>Manajemen Kartu Debit & Kredit</h6>
-                        <span class="sql-pill mt-1">TRIGGER trg_validasi_status_kartu (auto kadaluarsa)</span>
                     </div>
                     <button class="btn btn-teal btn-sm" id="btnAddKartu"><i class="fa-solid fa-plus me-1"></i> Terbitkan Kartu</button>
                 </div>
@@ -1510,37 +1730,41 @@
         `;
 
         const draw = () => {
+            if (!db.kartu.length) {
+                document.getElementById('kartuGrid').innerHTML = `<div class="col-12 text-center text-muted small py-5"><i class="fa-solid fa-credit-card d-block fs-3 mb-2 opacity-50"></i>Belum ada kartu yang diterbitkan.</div>`;
+                return;
+            }
             document.getElementById('kartuGrid').innerHTML = db.kartu.map(k => {
                 const rek = db.rekening.find(r => r.id_rekening === k.id_rekening) || {};
                 const revealed = cardRevealSet.has(k.id_kartu);
                 return `
                     <div class="col-12 col-md-6 col-xl-4">
-                        <div class="border rounded-3 p-3 h-100 bg-white">
+                        <div class="bank-card-tile">
                             <div class="bank-card-mini ${k.jenis_kartu === 'kredit' ? 'credit' : ''} mb-3">
                                 <div class="d-flex justify-content-between align-items-center mb-3">
-                                    <span class="fw-bold text-uppercase small">NusaBank ${escapeHtml(k.jenis_kartu)}</span>
+                                    <span class="fw-bold text-uppercase small" style="letter-spacing:0.06em;">NusaBank ${escapeHtml(k.jenis_kartu)}</span>
                                     <i class="fa-solid fa-wifi opacity-75"></i>
                                 </div>
-                                <div class="font-mono fs-6 fw-semibold tracking-wider mb-3">${escapeHtml(maskCardNumber(k.nomor_kartu, revealed))}</div>
+                                <div class="font-mono fs-6 fw-semibold mb-3" style="letter-spacing:0.08em;">${escapeHtml(maskCardNumber(k.nomor_kartu, revealed))}</div>
                                 <div class="d-flex justify-content-between align-items-end">
                                     <div>
-                                        <div style="font-size:0.62rem;opacity:.7">PEMEGANG</div>
+                                        <div style="font-size:0.6rem;opacity:.68;letter-spacing:0.08em;">PEMEGANG</div>
                                         <div class="fw-semibold small">${escapeHtml(k.nama_pada_kartu)}</div>
                                     </div>
                                     <div class="text-end">
-                                        <div style="font-size:0.62rem;opacity:.7">VALID THRU</div>
+                                        <div style="font-size:0.6rem;opacity:.68;letter-spacing:0.08em;">VALID THRU</div>
                                         <div class="font-mono small">${escapeHtml(k.tgl_kadaluarsa.slice(0, 7))}</div>
                                     </div>
                                 </div>
                             </div>
-                            <div class="small mb-2">
-                                <div class="d-flex justify-content-between"><span class="text-muted">No. Rekening</span><span class="font-mono fw-semibold">${escapeHtml(rek.no_rekening || '-')}</span></div>
-                                <div class="d-flex justify-content-between"><span class="text-muted">Limit Harian</span><span class="fw-semibold">${formatRupiah(k.limit_harian)}</span></div>
-                                <div class="d-flex justify-content-between align-items-center mt-1"><span class="text-muted">Status</span>${statusBadge(k.status)}</div>
+                            <div class="bank-card-meta">
+                                <div class="summary-row"><span class="label">No. Rekening</span><span class="value font-mono">${escapeHtml(rek.no_rekening || '-')}</span></div>
+                                <div class="summary-row"><span class="label">Limit Harian</span><span class="value">${formatRupiah(k.limit_harian)}</span></div>
+                                <div class="summary-row"><span class="label">Status</span><span>${statusBadge(k.status)}</span></div>
                             </div>
-                            <div class="d-flex gap-1 pt-2 border-top">
+                            <div class="d-flex gap-2 pt-2 border-top">
                                 <button class="btn btn-sm btn-outline-secondary flex-grow-1" data-reveal="${k.id_kartu}"><i class="fa-solid ${revealed ? 'fa-eye-slash' : 'fa-eye'} me-1"></i>${revealed ? 'Tutup' : 'Nomor'}</button>
-                                <button class="btn btn-sm btn-outline-warning" data-block="${k.id_kartu}" title="Blokir/Aktifkan"><i class="fa-solid ${k.status === 'aktif' ? 'fa-lock' : 'fa-unlock'}"></i></button>
+                                <button class="btn btn-sm btn-outline-secondary" data-block="${k.id_kartu}" title="Blokir/Aktifkan"><i class="fa-solid ${k.status === 'aktif' ? 'fa-lock' : 'fa-unlock'}"></i></button>
                                 <button class="btn btn-sm btn-outline-danger" data-del="${k.id_kartu}" title="Hapus"><i class="fa-solid fa-trash"></i></button>
                             </div>
                         </div>
@@ -1588,12 +1812,11 @@
                     <div class="col-md-6"><label class="form-label small fw-semibold">Nama Pada Kartu *</label><input name="nama_pada_kartu" class="form-control text-uppercase" required></div>
                     <div class="col-md-6"><label class="form-label small fw-semibold">Tanggal Kadaluarsa *</label><input type="date" name="tgl_kadaluarsa" class="form-control" value="2029-12-31" required></div>
                     <div class="col-12"><label class="form-label small fw-semibold">Limit Harian (Rp) *</label><input type="number" min="0" name="limit_harian" class="form-control" value="15000000" required></div>
-                    <div class="col-12 small text-muted"><i class="fa-solid fa-bolt text-warning me-1"></i>Uji Trigger: isi tanggal kadaluarsa sebelum hari ini agar <code>trg_validasi_status_kartu</code> otomatis memberi status <strong>kadaluarsa</strong>.</div>
                 </div>
             `, (data) => {
                 const num = data.nomor_kartu.trim();
                 if (!/^\d{16}$/.test(num)) return { error: 'Nomor kartu wajib 16 digit angka.' };
-                if (db.kartu.some(x => x.nomor_kartu === num)) return { error: 'UNIQUE Constraint Violation: Nomor kartu sudah terdaftar.' };
+                if (db.kartu.some(x => x.nomor_kartu === num)) return { error: 'Nomor kartu sudah terdaftar.' };
                 let status = 'aktif';
                 let triggered = false;
                 if (data.tgl_kadaluarsa < todaySql()) {
@@ -1613,7 +1836,7 @@
                 saveDB(db);
                 draw();
                 if (triggered) {
-                    showToast('TRIGGER trg_validasi_status_kartu aktif: status otomatis diset "kadaluarsa".', 'warning', 'Trigger Dijalankan');
+                    showToast('Tanggal kadaluarsa telah lewat; status kartu otomatis ditetapkan menjadi kadaluarsa.', 'warning', 'Kartu Kadaluarsa');
                 } else {
                     showToast('Kartu baru berhasil diterbitkan dan berstatus aktif.');
                 }
@@ -1636,14 +1859,14 @@
         container.innerHTML = `
             <div class="row g-3">
                 <div class="col-12 col-xl-8">
-                    <div class="nb-card">
+                    <div class="nb-card h-100">
                         <div class="nb-card-header">
                             <div>
-                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-money-bill-transfer text-success me-2"></i>Loket Transaksi Teller</h6>
-                                <span class="sql-pill mt-1">CALL sp_setor_tunai · sp_tarik_tunai · sp_transfer_sesama_bank</span>
+                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-money-bill-transfer me-2" style="color:var(--nb-emerald)"></i>Loket Transaksi Teller</h6>
+                                <small class="text-muted">Pilih jenis layanan transaksi di bawah ini</small>
                             </div>
                         </div>
-                        <div class="p-3">
+                        <div class="p-3 p-md-4">
                             <ul class="nav nav-pills nav-fill gap-2 mb-3 bg-light p-1 rounded-3" role="tablist">
                                 <li class="nav-item"><button class="nav-link active fw-semibold" data-bs-toggle="pill" data-bs-target="#paneSetor"><i class="fa-solid fa-circle-arrow-down me-1"></i> Setor Tunai</button></li>
                                 <li class="nav-item"><button class="nav-link fw-semibold" data-bs-toggle="pill" data-bs-target="#paneTarik"><i class="fa-solid fa-circle-arrow-up me-1"></i> Tarik Tunai</button></li>
@@ -1658,7 +1881,7 @@
                                         <div class="mb-3"><label class="form-label small fw-semibold">Rekening Tujuan *</label><select class="form-select" id="setorRek" required><option value="">-- Pilih Rekening --</option>${rekOptions}</select></div>
                                         <div class="mb-3"><label class="form-label small fw-semibold">Nominal Setoran (Rp) *</label><input type="number" class="form-control" id="setorNominal" min="1" placeholder="Contoh: 500000" required></div>
                                         <div class="mb-3"><label class="form-label small fw-semibold">Keterangan</label><input type="text" class="form-control" id="setorKet" placeholder="Contoh: Setoran tunai di loket"></div>
-                                        <button type="submit" class="btn btn-olive w-100 fw-semibold"><i class="fa-solid fa-check-circle me-1"></i> Proses Setor Tunai (COMMIT)</button>
+                                        <button type="submit" class="btn btn-olive w-100 fw-semibold"><i class="fa-solid fa-check-circle me-1"></i> Proses Setor Tunai</button>
                                     </form>
                                 </div>
 
@@ -1668,7 +1891,7 @@
                                         <div id="tarikSaldoInfo" class="small text-muted mb-2"></div>
                                         <div class="mb-3"><label class="form-label small fw-semibold">Nominal Penarikan (Rp) *</label><input type="number" class="form-control" id="tarikNominal" min="1" placeholder="Contoh: 250000" required></div>
                                         <div class="mb-3"><label class="form-label small fw-semibold">Keterangan</label><input type="text" class="form-control" id="tarikKet" placeholder="Contoh: Penarikan tunai keperluan pribadi"></div>
-                                        <button type="submit" class="btn btn-warning text-dark w-100 fw-semibold"><i class="fa-solid fa-hand-holding-dollar me-1"></i> Proses Tarik Tunai (Cek Saldo Min)</button>
+                                        <button type="submit" class="btn btn-warning text-dark w-100 fw-semibold"><i class="fa-solid fa-hand-holding-dollar me-1"></i> Proses Tarik Tunai</button>
                                     </form>
                                 </div>
 
@@ -1711,7 +1934,7 @@
                                                 <input type="text" class="form-control" id="trfBerita" placeholder="Contoh: Pembayaran tagihan">
                                             </div>
                                         </div>
-                                        <button type="submit" class="btn btn-navy w-100 fw-semibold mt-3"><i class="fa-solid fa-paper-plane me-1"></i> Proses Transfer Atomik</button>
+                                        <button type="submit" class="btn btn-navy w-100 fw-semibold mt-3"><i class="fa-solid fa-paper-plane me-1"></i> Proses Transfer</button>
                                     </form>
                                 </div>
                             </div>
@@ -1719,21 +1942,23 @@
                     </div>
                 </div>
                 <div class="col-12 col-xl-4">
-                    <div class="nb-card h-100">
+                    <div class="nb-card h-100 d-flex flex-column">
                         <div class="nb-card-header">
-                            <h6 class="fw-bold mb-0"><i class="fa-solid fa-shield-halved text-success me-2"></i>Jaminan Transaksi ACID</h6>
+                            <div>
+                                <h6 class="fw-bold mb-0"><i class="fa-solid fa-shield-halved me-2" style="color:var(--nb-emerald)"></i>Informasi Transaksi</h6>
+                                <small class="text-muted">Panduan singkat sebelum memproses</small>
+                            </div>
                         </div>
-                        <div class="p-3 small">
-                            <p class="text-muted">Setiap transaksi di halaman ini mensimulasikan transaksi atomik MySQL (<code>START TRANSACTION → COMMIT / ROLLBACK</code>):</p>
-                            <ul class="ps-3 mb-3">
-                                <li class="mb-2"><strong>Validasi Saldo &amp; Trigger:</strong> Saldo tidak boleh negatif (<code>trg_cek_saldo_non_negatif</code>) atau di bawah <code>saldo_min</code> produk.</li>
-                                <li class="mb-2"><strong>Uji ROLLBACK:</strong> Coba tarik tunai melebihi saldo atau transfer ke rekening yang sama — saldo tidak akan berubah sama sekali.</li>
-                                <li><strong>Audit Trail Otomatis:</strong> Setiap sukses langsung menulis ke tabel <code>transaksi</code>, <code>transfer</code> (bila transfer), dan <code>mutasi</code>.</li>
+                        <div class="p-3 p-md-4 d-flex flex-column flex-grow-1 gap-3">
+                            <ul class="info-checklist">
+                                <li><i class="fa-solid fa-circle-check"></i><span><strong>Validasi Saldo:</strong> Penarikan dan transfer wajib menyisakan saldo minimum sesuai jenis rekening.</span></li>
+                                <li><i class="fa-solid fa-circle-check"></i><span><strong>Keamanan Transaksi:</strong> Transaksi yang tidak memenuhi syarat otomatis dibatalkan tanpa memotong saldo.</span></li>
+                                <li><i class="fa-solid fa-circle-check"></i><span><strong>Bukti &amp; Mutasi:</strong> Setiap transaksi berhasil langsung tercatat di riwayat transaksi dan mutasi rekening.</span></li>
                             </ul>
-                            <div class="border-top pt-3">
-                                <div class="text-muted mb-1">Biaya Transfer Aktif (<code>fn_hitung_biaya_transfer</code>):</div>
-                                <div class="d-flex justify-content-between"><span>Sesama NusaBank</span><strong class="text-success">${formatRupiah(fnHitungBiayaTransfer(db, 'sesama_bank'))}</strong></div>
-                                <div class="d-flex justify-content-between"><span>Antar Bank</span><strong>${formatRupiah(fnHitungBiayaTransfer(db, 'antar_bank'))}</strong></div>
+                            <div class="fee-summary-box">
+                                <div class="kpi-label mb-2">Biaya Transfer Berlaku</div>
+                                <div class="summary-row"><span class="label">Sesama NusaBank</span><span class="value text-success">${formatRupiah(fnHitungBiayaTransfer(db, 'sesama_bank'))}</span></div>
+                                <div class="summary-row"><span class="label">Antar Bank</span><span class="value">${formatRupiah(fnHitungBiayaTransfer(db, 'antar_bank'))}</span></div>
                             </div>
                         </div>
                     </div>
@@ -1745,7 +1970,7 @@
             const box = document.getElementById('trxAlert');
             box.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-1"></i><strong>${escapeHtml(msg)}</strong>`;
             box.classList.remove('d-none');
-            showToast(msg, 'error', 'ROLLBACK Dieksekusi');
+            showToast(msg, 'error', 'Transaksi Ditolak');
         };
 
         const showReceipt = (r) => {
@@ -1755,7 +1980,6 @@
                     <div class="text-center border-bottom pb-2 mb-3">
                         <div class="fw-bold fs-6 text-uppercase">NusaBank Core Banking</div>
                         <div class="text-muted">${escapeHtml(r.jenis)}</div>
-                        <span class="sql-pill mt-1">${escapeHtml(r.prosedur)}</span>
                     </div>
                     <div class="d-flex justify-content-between mb-1"><span class="text-muted">Kode Transaksi</span><span class="font-mono fw-semibold">${escapeHtml(r.kode_transaksi)}</span></div>
                     <div class="d-flex justify-content-between mb-1"><span class="text-muted">Waktu</span><span>${escapeHtml(r.tanggal)}</span></div>
@@ -1793,7 +2017,7 @@
             e.preventDefault();
             const res = spSetorTunai(db, document.getElementById('setorRek').value, currentUser.id_pegawai, document.getElementById('setorNominal').value, document.getElementById('setorKet').value.trim());
             if (!res.ok) return showErr(res.error);
-            showToast('Setor tunai berhasil diproses & disimpan (COMMIT).');
+            showToast('Setor tunai berhasil diproses.');
             showReceipt(res.receipt);
         });
 
@@ -1801,7 +2025,7 @@
             e.preventDefault();
             const res = spTarikTunai(db, document.getElementById('tarikRek').value, currentUser.id_pegawai, document.getElementById('tarikNominal').value, document.getElementById('tarikKet').value.trim());
             if (!res.ok) return showErr(res.error);
-            showToast('Tarik tunai berhasil diproses (COMMIT).');
+            showToast('Tarik tunai berhasil diproses.');
             showReceipt(res.receipt);
         });
 
@@ -1818,7 +2042,7 @@
                 berita: document.getElementById('trfBerita').value,
             }, currentUser.id_pegawai);
             if (!res.ok) return showErr(res.error);
-            showToast('Transfer berhasil diproses secara atomik (COMMIT).');
+            showToast('Transfer berhasil diproses.');
             showReceipt(res.receipt);
         });
     }
@@ -1832,7 +2056,6 @@
                 <div class="nb-card-header">
                     <div>
                         <h6 class="fw-bold mb-0"><i class="fa-solid fa-clock-rotate-left text-primary me-2"></i>Riwayat Transaksi</h6>
-                        <span class="sql-pill mt-1">SELECT * FROM transaksi ORDER BY tanggal_transaksi DESC</span>
                     </div>
                     <button class="btn btn-outline-dark btn-sm no-print" id="btnExportTrx"><i class="fa-solid fa-file-csv me-1"></i> Export CSV</button>
                 </div>
@@ -1912,18 +2135,44 @@
         container.innerHTML = `
             <div class="print-only-header">
                 <h4 class="fw-bold mb-0">NUSABANK — LAPORAN REKAP TRANSAKSI PER CABANG</h4>
-                <small>Sumber: VIEW v_rekap_transaksi_cabang · Dicetak: ${formatDateTime(nowSql())}</small>
+                <small>Dicetak: ${formatDateTime(nowSql())}</small>
             </div>
-            <div class="row g-3 mb-3">
-                <div class="col-md-4"><div class="kpi-card" style="--kpi-accent:#354d16;--kpi-soft:#eef5e6;"><div class="kpi-label">Total Uang Masuk</div><div class="kpi-value text-success">${formatRupiah(totMasuk)}</div></div></div>
-                <div class="col-md-4"><div class="kpi-card" style="--kpi-accent:#1b2a5b;--kpi-soft:#eef2ff;"><div class="kpi-label">Total Uang Keluar</div><div class="kpi-value">${formatRupiah(totKeluar)}</div></div></div>
-                <div class="col-md-4"><div class="kpi-card" style="--kpi-accent:#d9a036;--kpi-soft:#fef3c7;"><div class="kpi-label">Pendapatan Biaya Admin</div><div class="kpi-value">${formatRupiah(totBiaya)}</div></div></div>
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-md-4">
+                    <div class="kpi-card" style="--kpi-accent:#0f4c43;--kpi-soft:#eaf4f2;">
+                        <div class="kpi-top">
+                            <div class="kpi-label">Total Uang Masuk</div>
+                            <div class="kpi-icon"><i class="fa-solid fa-arrow-trend-up"></i></div>
+                        </div>
+                        <div class="kpi-value" style="color:var(--nb-emerald);">${formatRupiah(totMasuk)}</div>
+                        <div class="kpi-sub">Akumulasi dana masuk seluruh cabang</div>
+                    </div>
+                </div>
+                <div class="col-12 col-md-4">
+                    <div class="kpi-card" style="--kpi-accent:#141b26;--kpi-soft:#f0f2f5;">
+                        <div class="kpi-top">
+                            <div class="kpi-label">Total Uang Keluar</div>
+                            <div class="kpi-icon"><i class="fa-solid fa-arrow-trend-down"></i></div>
+                        </div>
+                        <div class="kpi-value">${formatRupiah(totKeluar)}</div>
+                        <div class="kpi-sub">Akumulasi dana keluar seluruh cabang</div>
+                    </div>
+                </div>
+                <div class="col-12 col-md-4">
+                    <div class="kpi-card" style="--kpi-accent:#c6a15b;--kpi-soft:#f8f3e8;">
+                        <div class="kpi-top">
+                            <div class="kpi-label">Pendapatan Biaya Admin</div>
+                            <div class="kpi-icon"><i class="fa-solid fa-coins"></i></div>
+                        </div>
+                        <div class="kpi-value">${formatRupiah(totBiaya)}</div>
+                        <div class="kpi-sub">Total pendapatan biaya transaksi</div>
+                    </div>
+                </div>
             </div>
             <div class="nb-card">
                 <div class="nb-card-header">
                     <div>
                         <h6 class="fw-bold mb-0"><i class="fa-solid fa-building-user text-primary me-2"></i>Rekap Volume Transaksi per Cabang</h6>
-                        <span class="sql-pill mt-1">SELECT * FROM v_rekap_transaksi_cabang</span>
                     </div>
                     <div class="d-flex gap-2 no-print">
                         <button class="btn btn-outline-success btn-sm" id="btnCsvCabang"><i class="fa-solid fa-file-csv me-1"></i> CSV</button>
@@ -1934,7 +2183,7 @@
                     <table class="table table-nb mb-0">
                         <thead><tr><th>Cabang</th><th class="text-center">Rekening</th><th class="text-center">Trx</th><th class="text-end">Total Saldo</th><th class="text-end">Uang Masuk</th><th class="text-end">Uang Keluar</th><th class="text-end">Pend. Biaya</th><th style="min-width:190px">Perbandingan Arus Kas</th></tr></thead>
                         <tbody>
-                            ${rows.map(r => `
+                            ${rows.length ? rows.map(r => `
                                 <tr>
                                     <td><div class="fw-semibold">${escapeHtml(r.nama_cabang)}</div><div class="font-mono small text-muted">${escapeHtml(r.kode_cabang)} · ${escapeHtml(r.kota)}</div></td>
                                     <td class="text-center">${r.jumlah_rekening}</td>
@@ -1950,14 +2199,14 @@
                                         <div class="branch-bar-track"><div class="branch-bar-fill-out" style="width:${r.total_uang_keluar / maxVol * 100}%"></div></div>
                                     </td>
                                 </tr>
-                            `).join('')}
+                            `).join('') : `<tr><td colspan="8" class="text-center text-muted small py-5">Belum ada data rekap cabang.</td></tr>`}
                         </tbody>
                     </table>
                 </div>
             </div>
         `;
         document.getElementById('btnCsvCabang').addEventListener('click', () => {
-            exportCSV('v_rekap_transaksi_cabang.csv', ['Kode', 'Nama Cabang', 'Rekening', 'Total Transaksi', 'Total Saldo', 'Uang Masuk', 'Uang Keluar', 'Pendapatan Biaya'],
+            exportCSV('rekap_transaksi_cabang.csv', ['Kode', 'Nama Cabang', 'Rekening', 'Total Transaksi', 'Total Saldo', 'Uang Masuk', 'Uang Keluar', 'Pendapatan Biaya'],
                 rows.map(r => [r.kode_cabang, r.nama_cabang, r.jumlah_rekening, r.total_transaksi, r.total_saldo_cabang, r.total_uang_masuk, r.total_uang_keluar, r.total_pendapatan_biaya]));
         });
     }
@@ -1969,13 +2218,12 @@
         container.innerHTML = `
             <div class="print-only-header">
                 <h4 class="fw-bold mb-0">NUSABANK — LAPORAN RINGKASAN REKENING NASABAH</h4>
-                <small>Sumber: VIEW v_ringkasan_rekening · Dicetak: ${formatDateTime(nowSql())}</small>
+                <small>Dicetak: ${formatDateTime(nowSql())}</small>
             </div>
             <div class="nb-card">
                 <div class="nb-card-header">
                     <div>
                         <h6 class="fw-bold mb-0"><i class="fa-solid fa-file-invoice-dollar text-primary me-2"></i>Laporan Ringkasan Rekening</h6>
-                        <span class="sql-pill mt-1">SELECT * FROM v_ringkasan_rekening ORDER BY saldo DESC</span>
                     </div>
                     <div class="d-flex gap-2 no-print">
                         <button class="btn btn-outline-success btn-sm" id="btnCsvRek"><i class="fa-solid fa-file-csv me-1"></i> CSV</button>
@@ -2022,7 +2270,7 @@
         document.getElementById('searchLapRek').addEventListener('input', draw);
         document.getElementById('filterLapRekCab').addEventListener('change', draw);
         document.getElementById('btnCsvRek').addEventListener('click', () => {
-            exportCSV('v_ringkasan_rekening.csv', ['No Rekening', 'NIK', 'Nama Nasabah', 'Jenis Rekening', 'Cabang', 'Jumlah Kartu', 'Saldo', 'Status'],
+            exportCSV('ringkasan_rekening.csv', ['No Rekening', 'NIK', 'Nama Nasabah', 'Jenis Rekening', 'Cabang', 'Jumlah Kartu', 'Saldo', 'Status'],
                 getRows().map(r => [r.no_rekening, r.nik, r.nama_nasabah, r.jenis_rekening, r.nama_cabang, r.jumlah_kartu, r.saldo, r.status_rekening]));
         });
         draw();
@@ -2035,13 +2283,12 @@
         container.innerHTML = `
             <div class="print-only-header">
                 <h4 class="fw-bold mb-0">NUSABANK — LAPORAN MUTASI REKENING LENGKAP</h4>
-                <small>Sumber: VIEW v_mutasi_lengkap · Dicetak: ${formatDateTime(nowSql())}</small>
+                <small>Dicetak: ${formatDateTime(nowSql())}</small>
             </div>
             <div class="nb-card">
                 <div class="nb-card-header">
                     <div>
                         <h6 class="fw-bold mb-0"><i class="fa-solid fa-book-open text-primary me-2"></i>Laporan & Mutasi Rekening Lengkap</h6>
-                        <span class="sql-pill mt-1">SELECT * FROM v_mutasi_lengkap ORDER BY tanggal_mutasi DESC</span>
                     </div>
                     <div class="d-flex gap-2 no-print">
                         <button class="btn btn-outline-success btn-sm" id="btnCsvMut"><i class="fa-solid fa-file-csv me-1"></i> CSV</button>
@@ -2101,7 +2348,7 @@
             document.getElementById(id).addEventListener(id === 'searchMut' ? 'input' : 'change', draw);
         });
         document.getElementById('btnCsvMut').addEventListener('click', () => {
-            exportCSV('v_mutasi_lengkap.csv', ['ID', 'Waktu', 'No Rekening', 'Nasabah', 'Kode TRX', 'Tipe', 'Saldo Awal', 'Nominal', 'Saldo Akhir', 'Petugas'],
+            exportCSV('mutasi_rekening.csv', ['ID', 'Waktu', 'No Rekening', 'Nasabah', 'Kode TRX', 'Tipe', 'Saldo Awal', 'Nominal', 'Saldo Akhir', 'Petugas'],
                 getRows().map(m => [m.id_mutasi, m.tanggal_mutasi, m.no_rekening, m.nama_nasabah, m.kode_transaksi, m.tipe_mutasi, m.saldo_awal, m.nominal, m.saldo_akhir, m.diproses_oleh]));
         });
         draw();
@@ -2131,12 +2378,57 @@
         }).filter(g => g.jumlah >= 1);
 
         container.innerHTML = `
-            <div class="row g-3 mb-4">
-                <div class="col-6 col-xl"><div class="kpi-card" style="--kpi-accent:#1b2a5b;"><div class="kpi-label">COUNT(*)</div><div class="kpi-value">${cnt}</div><div class="kpi-sub">Total Rekening</div></div></div>
-                <div class="col-6 col-xl"><div class="kpi-card" style="--kpi-accent:#354d16;"><div class="kpi-label">SUM(saldo)</div><div class="kpi-value fs-5">${formatRupiah(sum)}</div><div class="kpi-sub">Akumulasi Dana</div></div></div>
-                <div class="col-6 col-xl"><div class="kpi-card" style="--kpi-accent:#124542;"><div class="kpi-label">AVG(saldo)</div><div class="kpi-value fs-5">${formatRupiah(avg)}</div><div class="kpi-sub">Rata-rata Rekening</div></div></div>
-                <div class="col-6 col-xl"><div class="kpi-card" style="--kpi-accent:#64748b;"><div class="kpi-label">MIN(saldo)</div><div class="kpi-value fs-5">${formatRupiah(min)}</div><div class="kpi-sub">Saldo Terendah</div></div></div>
-                <div class="col-6 col-xl"><div class="kpi-card" style="--kpi-accent:#d9a036;"><div class="kpi-label">MAX(saldo)</div><div class="kpi-value fs-5">${formatRupiah(max)}</div><div class="kpi-sub">Saldo Tertinggi</div></div></div>
+            <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-xl-5 g-3 mb-4">
+                <div class="col">
+                    <div class="kpi-card" style="--kpi-accent:#141b26;--kpi-soft:#f0f2f5;">
+                        <div class="kpi-top">
+                            <div class="kpi-label">Total Rekening</div>
+                            <div class="kpi-icon"><i class="fa-solid fa-wallet"></i></div>
+                        </div>
+                        <div class="kpi-value kpi-value-sm">${cnt}</div>
+                        <div class="kpi-sub">Rekening terdaftar</div>
+                    </div>
+                </div>
+                <div class="col">
+                    <div class="kpi-card" style="--kpi-accent:#0f4c43;--kpi-soft:#eaf4f2;">
+                        <div class="kpi-top">
+                            <div class="kpi-label">Akumulasi Dana</div>
+                            <div class="kpi-icon"><i class="fa-solid fa-sack-dollar"></i></div>
+                        </div>
+                        <div class="kpi-value kpi-value-sm">${formatRupiah(sum)}</div>
+                        <div class="kpi-sub">Seluruh saldo</div>
+                    </div>
+                </div>
+                <div class="col">
+                    <div class="kpi-card" style="--kpi-accent:#1e3f35;--kpi-soft:#ebf3f0;">
+                        <div class="kpi-top">
+                            <div class="kpi-label">Rata-rata Saldo</div>
+                            <div class="kpi-icon"><i class="fa-solid fa-scale-balanced"></i></div>
+                        </div>
+                        <div class="kpi-value kpi-value-sm">${formatRupiah(avg)}</div>
+                        <div class="kpi-sub">Per rekening</div>
+                    </div>
+                </div>
+                <div class="col">
+                    <div class="kpi-card" style="--kpi-accent:#6e7684;--kpi-soft:#f1f3f6;">
+                        <div class="kpi-top">
+                            <div class="kpi-label">Saldo Terendah</div>
+                            <div class="kpi-icon"><i class="fa-solid fa-arrow-down"></i></div>
+                        </div>
+                        <div class="kpi-value kpi-value-sm">${formatRupiah(min)}</div>
+                        <div class="kpi-sub">Nilai minimum</div>
+                    </div>
+                </div>
+                <div class="col">
+                    <div class="kpi-card" style="--kpi-accent:#c6a15b;--kpi-soft:#f8f3e8;">
+                        <div class="kpi-top">
+                            <div class="kpi-label">Saldo Tertinggi</div>
+                            <div class="kpi-icon"><i class="fa-solid fa-arrow-up"></i></div>
+                        </div>
+                        <div class="kpi-value kpi-value-sm">${formatRupiah(max)}</div>
+                        <div class="kpi-sub">Nilai maksimum</div>
+                    </div>
+                </div>
             </div>
 
             <div class="row g-3">
@@ -2145,21 +2437,20 @@
                         <div class="nb-card-header">
                             <div>
                                 <h6 class="fw-bold mb-0"><i class="fa-solid fa-crown text-warning me-2"></i>Nasabah Saldo di Atas Rata-Rata</h6>
-                                <span class="sql-pill mt-1">WHERE r.saldo &gt; (SELECT AVG(saldo) FROM rekening)</span>
                             </div>
                         </div>
                         <div class="table-responsive">
                             <table class="table table-nb mb-0">
                                 <thead><tr><th>No. Rekening</th><th>Nama Nasabah</th><th>Produk</th><th class="text-end">Saldo</th></tr></thead>
                                 <tbody>
-                                    ${aboveAvg.map(r => `
+                                    ${aboveAvg.length ? aboveAvg.map(r => `
                                         <tr>
                                             <td class="font-mono fw-semibold">${escapeHtml(r.no_rekening)}</td>
                                             <td class="fw-semibold">${escapeHtml(r.nama_nasabah)}</td>
                                             <td class="small">${escapeHtml(r.jenis_rekening)}</td>
                                             <td class="text-end fw-bold text-success">${formatRupiah(r.saldo)}</td>
                                         </tr>
-                                    `).join('')}
+                                    `).join('') : `<tr><td colspan="4" class="text-center text-muted small py-4">Belum ada data rekening.</td></tr>`}
                                 </tbody>
                             </table>
                         </div>
@@ -2170,120 +2461,21 @@
                         <div class="nb-card-header">
                             <div>
                                 <h6 class="fw-bold mb-0"><i class="fa-solid fa-layer-group text-primary me-2"></i>Distribusi per Jenis Rekening</h6>
-                                <span class="sql-pill mt-1">GROUP BY jr.id_jenis_rekening HAVING COUNT(*) &gt;= 1</span>
                             </div>
                         </div>
                         <div class="table-responsive">
                             <table class="table table-nb mb-0">
                                 <thead><tr><th>Produk</th><th class="text-center">Jml</th><th class="text-end">Total Saldo</th></tr></thead>
                                 <tbody>
-                                    ${groupJenis.map(g => `
+                                    ${groupJenis.length ? groupJenis.map(g => `
                                         <tr>
                                             <td><div class="fw-semibold">${escapeHtml(g.nama)}</div><div class="font-mono small text-muted">${escapeHtml(g.kode)}</div></td>
                                             <td class="text-center fw-semibold">${g.jumlah}</td>
                                             <td class="text-end fw-semibold">${formatRupiah(g.totalSaldo)}</td>
                                         </tr>
-                                    `).join('')}
+                                    `).join('') : `<tr><td colspan="3" class="text-center text-muted small py-4">Belum ada data distribusi produk.</td></tr>`}
                                 </tbody>
                             </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        `;
-    }
-
-    // =================================================================
-    // INTERACTIVE FLOWCHART PAGE (Sesuai Gambar Flowchart User)
-    // =================================================================
-    function renderFlowchart(container) {
-        const r = currentUser.role;
-        const activeIf = (roles) => roles.includes(r) ? 'fc-active' : 'fc-dim';
-
-        container.innerHTML = `
-            <div class="nb-card">
-                <div class="nb-card-header">
-                    <div>
-                        <h6 class="fw-bold mb-0"><i class="fa-solid fa-diagram-project text-primary me-2"></i>Flowchart Alur Sistem NusaBank</h6>
-                        <small class="text-muted">Jalur aktif saat ini disorot kuning untuk role <strong>${escapeHtml(ROLE_META[r].label)}</strong> (${escapeHtml(currentUser.email)})</small>
-                    </div>
-                    <span class="role-badge ${ROLE_META[r].badgeClass}">${ROLE_META[r].label}</span>
-                </div>
-                <div class="p-3 p-md-4">
-                    <div class="fc-canvas">
-                        <div class="fc-diagram">
-                            <div class="fc-node fc-navy fc-pill fc-active">Mulai</div>
-                            <div class="fc-arrow-v"></div>
-                            <div class="fc-node fc-navy fc-active">Buka Aplikasi NusaBank</div>
-                            <div class="fc-arrow-v"></div>
-                            <div class="fc-node fc-teal fc-active">Halaman Login (Email &amp; Password)</div>
-                            <div class="fc-arrow-v"></div>
-                            <div class="fc-diamond olive fc-active">Validasi Akun di Tabel users</div>
-
-                            <div class="d-flex gap-5 align-items-start mt-2 mb-2">
-                                <div class="text-center">
-                                    <span class="fc-edge-label">Tidak Valid / Nonaktif</span>
-                                    <div class="fc-node fc-charcoal fc-dim">Tampilkan Pesan Error</div>
-                                </div>
-                                <div class="text-center">
-                                    <span class="fc-edge-label">Valid</span>
-                                    <div class="fc-diamond fc-active">Cek Role User</div>
-                                </div>
-                            </div>
-
-                            <div class="fc-arrow-v"></div>
-
-                            <div class="fc-role-grid">
-                                <div class="fc-role-col">
-                                    <span class="fc-edge-label">admin</span>
-                                    <div class="fc-node fc-navy w-100 ${activeIf(['admin'])}">
-                                        Kelola Master Data
-                                        <small>Cabang, Pegawai, Users, Jenis Rekening, Biaya</small>
-                                    </div>
-                                </div>
-                                <div class="fc-role-col">
-                                    <span class="fc-edge-label">cs</span>
-                                    <div class="fc-node fc-teal w-100 ${activeIf(['cs'])}">
-                                        Kelola Nasabah, Pembukaan
-                                        <small>Rekening &amp; Kartu</small>
-                                    </div>
-                                </div>
-                                <div class="fc-role-col">
-                                    <span class="fc-edge-label">teller</span>
-                                    <div class="fc-node fc-olive w-100 ${activeIf(['teller'])}">
-                                        Proses Setor Tunai, Tarik
-                                        <small>Tunai &amp; Transfer (SP ACID)</small>
-                                    </div>
-                                </div>
-                                <div class="fc-role-col">
-                                    <span class="fc-edge-label">manager</span>
-                                    <div class="fc-node fc-charcoal w-100 ${activeIf(['manager'])}">
-                                        Monitoring Dashboard, Rekap
-                                        <small>Cabang &amp; Laporan</small>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="fc-arrow-v"></div>
-
-                            <div class="fc-bottom-grid">
-                                <div class="fc-node fc-navy ${activeIf(['admin', 'cs', 'teller'])}">
-                                    Simpan &amp; Perbarui Data di
-                                    <small>MySQL (nusabank_db)</small>
-                                </div>
-                                <div class="fc-node fc-navy ${activeIf(['manager', 'teller'])}">
-                                    Lihat View / Cetak Laporan &amp;
-                                    <small>Mutasi (v_ringkasan, v_mutasi, v_rekap)</small>
-                                </div>
-                            </div>
-
-                            <div class="fc-arrow-v"></div>
-                            <div class="fc-node fc-teal fc-active">Logout?</div>
-                            <div class="d-flex gap-3 mt-2 mb-2">
-                                <span class="fc-edge-label">Tidak → Kembali ke Cek Role User</span>
-                                <span class="fc-edge-label bg-success">Ya</span>
-                            </div>
-                            <div class="fc-node fc-olive fc-pill">Selesai</div>
                         </div>
                     </div>
                 </div>
@@ -2296,6 +2488,18 @@
     // =================================================================
     document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('loginForm').addEventListener('submit', handleLogin);
+        document.getElementById('registerForm').addEventListener('submit', handleRegister);
+        document.getElementById('tabBtnLogin').addEventListener('click', () => setAuthMode('login'));
+        document.getElementById('tabBtnRegister').addEventListener('click', () => setAuthMode('register'));
+        window.addEventListener('hashchange', () => {
+            if (!currentUser) renderAuthPortal();
+        });
+        window.addEventListener('storage', (ev) => {
+            if (ev.key === 'nusabank_db_v2') {
+                db = loadDB();
+                if (!currentUser) populateRegCabang();
+            }
+        });
 
         document.getElementById('toggleLoginPass').addEventListener('click', () => {
             const inp = document.getElementById('loginPassword');
@@ -2305,9 +2509,45 @@
             ico.className = show ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
         });
 
-        document.getElementById('btnMobileMenu').addEventListener('click', () => {
-            document.getElementById('sidebar').classList.add('show');
-            document.getElementById('sidebarBackdrop').classList.add('show');
+        const appShell = document.getElementById('appView');
+        const sidebarToggleBtn = document.getElementById('btnSidebarToggle');
+        const updateToggleIcon = () => {
+            const ico = sidebarToggleBtn.querySelector('i');
+            if (window.innerWidth >= 992) {
+                const collapsed = appShell.classList.contains('sidebar-collapsed');
+                ico.className = collapsed ? 'fa-solid fa-bars' : 'fa-solid fa-bars-staggered';
+            } else {
+                ico.className = 'fa-solid fa-bars';
+            }
+        };
+
+        try {
+            if (localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === '1') {
+                appShell.classList.add('sidebar-collapsed');
+            }
+        } catch {}
+        updateToggleIcon();
+
+        sidebarToggleBtn.addEventListener('click', () => {
+            if (window.innerWidth >= 992) {
+                const collapsed = appShell.classList.toggle('sidebar-collapsed');
+                try {
+                    localStorage.setItem(SIDEBAR_COLLAPSE_KEY, collapsed ? '1' : '0');
+                } catch {}
+            } else {
+                const sidebar = document.getElementById('sidebar');
+                const backdrop = document.getElementById('sidebarBackdrop');
+                const opening = !sidebar.classList.contains('show');
+                sidebar.classList.toggle('show', opening);
+                backdrop.classList.toggle('show', opening);
+            }
+            updateToggleIcon();
+        });
+        window.addEventListener('resize', () => {
+            if (window.innerWidth >= 992) {
+                closeMobileSidebar();
+            }
+            updateToggleIcon();
         });
         document.getElementById('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
 
@@ -2321,7 +2561,7 @@
             }
         });
 
-        // Tombol Logout (Dialog "Logout?" sesuai Flowchart)
+        // Tombol Logout
         const triggerLogout = () => getModal('logoutModal').show();
         document.getElementById('btnLogoutTop').addEventListener('click', triggerLogout);
         document.getElementById('btnLogoutSidebar').addEventListener('click', triggerLogout);
@@ -2332,17 +2572,7 @@
             activePage = 'dashboard';
             document.getElementById('loginPassword').value = '';
             renderAuthState();
-            showToast('Anda telah keluar dari sesi NusaBank (Selesai).', 'info', 'Logout Berhasil');
-        });
-
-        // Tombol Reset Data ke Seed SQL
-        document.getElementById('btnResetDemo').addEventListener('click', () => {
-            confirmDelete('Reset seluruh data simulasi ke kondisi awal 01_nusabank_schema_dan_data.sql', () => {
-                db = resetDB();
-                currentUser = loadSession() || null;
-                renderAuthState();
-                showToast('Data simulasi berhasil dikembalikan ke seed awal nusabank_db.', 'success', 'Reset Selesai');
-            });
+            showToast('Anda telah keluar dari sesi NusaBank.', 'info', 'Logout Berhasil');
         });
 
         updateClock();
